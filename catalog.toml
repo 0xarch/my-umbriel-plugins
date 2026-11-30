@@ -61,3 +61,15 @@ description = "A US 87-key on-screen keyboard using uinput without taking keyboa
 plugin_api = 46
 tags = ["bar", "utility", "accessibility"]
 dependencies = ["python3"]
+
+[[plugin]]
+id = "io.soloev/flatpak-bg-umbriel"
+name = "Flatpak Background Apps (Umbriel)"
+version = "0.1.0"
+author = "io.soloev (ported from Naijnus)"
+license = "MIT"
+icon = "box-multiple"
+description = "See and stop Flatpak apps running without a window, using Umbriel."
+plugin_api = 46
+tags = ["umbriel", "bar", "panel", "service", "system", "utility"]
+dependencies = ["flatpak", "umbriel", "sh", "kill", "sleep"]
