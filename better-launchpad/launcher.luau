@@ -120,6 +120,16 @@ local function boolSetting(path, fallback)
   return fallback
 end
 
+-- Explicit geometry props receive UI scaling only; apply the shell shape here.
+local function cornerRadius(base)
+  return base * math.max(0, tonumber(setting("shell.corner_radius_scale", 1)) or 1)
+end
+
+local function borderWidth(kind)
+  local scale = math.max(0.1, tonumber(setting("accessibility.ui_scale", 1)) or 1)
+  return boolSetting("shell." .. kind .. "_borders", true) and 1 / scale or 0
+end
+
 local function splitSemicolon(value)
   local out = {}
   if type(value) ~= "string" then
@@ -1170,9 +1180,20 @@ local function startAppScan()
     appScan = nil
     local list = nil
     if type(result) == "table" and result.exitCode == 0 and type(result.stdout) == "string" then
+      -- Keep configured-pin changes eligible for reconciliation even when
+      -- desktop files are unchanged.
+      local pins = noctalia.json.encode(config ~= nil and config.pinned or {})
+      -- The helper emits a stable catalog for unchanged desktop entries. Avoid
+      -- decoding it and rebuilding an already populated grid after reopening.
+      if result.stdout == flags.appScanOutput and pins == flags.appScanPins then
+        appsAt = os.time()
+        return
+      end
       local ok, decoded = pcall(noctalia.json.decode, result.stdout)
       if ok and type(decoded) == "table" then
         list = decoded
+        flags.appScanOutput = result.stdout
+        flags.appScanPins = pins
       end
     end
     -- A timeout or malformed helper output is not an empty application
@@ -2353,7 +2374,7 @@ local function providerCategories()
   return {}
 end
 
-refresh = function()
+refresh = function(preserveShown)
   local newProvider, base = routeQuery()
   local providerChanged = newProvider ~= providerId
   providerId = newProvider
@@ -2386,7 +2407,9 @@ refresh = function()
   elseif selected > #results then
     selected = #results
   end
-  resultsShown = RESULTS_PER_FRAME
+  -- A background scan updates the current view without collapsing its loaded
+  -- rows. Query/provider changes still start with a small first-frame chunk.
+  resultsShown = preserveShown and math.max(RESULTS_PER_FRAME, resultsShown) or RESULTS_PER_FRAME
   flags.more = false
 end
 
@@ -2525,10 +2548,10 @@ local function iconNode(result, width, height)
       path = result.imagePath,
       width = width,
       height = height,
-      radius = 6,
+      radius = cornerRadius(6),
       fit = "cover",
       border = "outline_variant",
-      borderWidth = 1,
+      borderWidth = borderWidth("card"),
     })
   else
     local path, pending = resolveIcon(result.iconName, math.min(width, height))
@@ -2765,14 +2788,14 @@ local function folderMiniIcon(path, size)
   local entry = path ~= nil and findAppByPath(path) or nil
   local child = nil
   if entry == nil then
-    child = ui.box({ width = size, height = size, radius = 4, fill = "surface_container_high" })
+    child = ui.box({ width = size, height = size, radius = cornerRadius(4), fill = "surface_container_high" })
   else
     local name = entry.icon ~= "" and entry.icon or "application-x-executable"
     local iconPath, pending = resolveIcon(name, size)
     if iconPath ~= nil then
       child = ui.image({ path = iconPath, width = size, height = size, fit = "contain" })
     elseif pending then
-      child = ui.box({ width = size, height = size, radius = 4, fill = "surface_container_high" })
+      child = ui.box({ width = size, height = size, radius = cornerRadius(4), fill = "surface_container_high" })
     else
       child = ui.glyph({ name = "app-window", size = size, color = "on_surface_variant" })
     end
@@ -2831,7 +2854,7 @@ local function cardColumn(key, size, focused, icon, title)
     padding = pad,
     align = "center",
     justify = "center",
-    radius = 10,
+    radius = cornerRadius(10),
     fill = focused and "primary/0.16" or "surface/0",
   }, {
     ui.row({ width = iconSize, height = iconSize, align = "center", justify = "center" }, { icon }),
@@ -2905,7 +2928,7 @@ local function listCard(result, focused, key)
     paddingH = 10,
     paddingV = 6,
     align = "center",
-    radius = 10,
+    radius = cornerRadius(10),
     fill = focused and "primary/0.16" or "surface/0",
   }, children)
 end
@@ -3086,9 +3109,9 @@ local function editHeader()
     paddingH = 12,
     paddingV = 8,
     fill = "surface_container",
-    radius = 12,
+    radius = cornerRadius(12),
     border = "outline_variant",
-    borderWidth = 1,
+    borderWidth = borderWidth("card"),
   }, {
     ui.row({ height = 30, gap = 8, align = "center" }, {
       ui.glyph({ name = "layout-grid", size = 18, color = "primary" }),
@@ -3122,7 +3145,7 @@ local function editHeader()
         padding = 2,
         align = "center",
         fill = "surface_container_high",
-        radius = 9,
+        radius = cornerRadius(9),
       }, {
         modeButton("swap", T("edit.mode_swap", "Swap"), "arrows-move"),
         modeButton("folder", T("edit.mode_folder", "Folder"), FOLDER_GLYPH),
@@ -3392,9 +3415,7 @@ local function renameBanner()
     paddingH = 12,
     align = "center",
     fill = "surface_container_high",
-    radius = 10,
-    border = "primary/0.4",
-    borderWidth = 1,
+    radius = cornerRadius(10),
   }, {
     ui.glyph({ name = "pencil", size = 16, color = "primary" }),
     ui.input({
@@ -3403,7 +3424,7 @@ local function renameBanner()
       placeholder = T("folder.rename_placeholder", "Folder name"),
       fontSize = 13,
       flexGrow = 1,
-      frameVisible = false,
+      frameVisible = true,
       focus = true,
       submitOnEnter = true,
       onChange = "onRenameChanged",
@@ -3621,9 +3642,9 @@ local function folderMask()
     width = GRID.folderWidth,
     height = GRID.folderHeight,
     fill = "surface_container_high",
-    radius = 14,
+    radius = cornerRadius(14),
     border = "outline_variant",
-    borderWidth = 1,
+    borderWidth = borderWidth("popup"),
     clip = true,
     onClick = function() end,
   }, {
@@ -3751,9 +3772,7 @@ renderNormal = function()
     paddingH = 12,
     align = "center",
     fill = "surface_container",
-    radius = 12,
-    border = "outline_variant",
-    borderWidth = 1,
+    radius = cornerRadius(12),
   }, {
     ui.glyph({ name = "search", size = 18, color = "on_surface_variant" }),
     ui.input({
@@ -3762,7 +3781,7 @@ renderNormal = function()
       placeholder = placeholder(),
       fontSize = 15,
       flexGrow = 1,
-      frameVisible = false,
+      frameVisible = true,
       focus = folderOpen == nil,
       onChange = "onQueryChanged",
       onSubmit = "onSubmit",
@@ -4167,7 +4186,7 @@ function onFrameTick(deltaMs)
     -- over the budget: retry once on the next frame (never more, or the host's
     -- three consecutive timeouts would disable the panel) so a cold-start blip
     -- cannot leave the grid empty.
-    local ok = pcall(refresh)
+    local ok = pcall(refresh, true)
     if not ok and not flags.retried then
       flags.retried = true
       flags.apps = true
@@ -4316,4 +4335,13 @@ function onClose()
   flags.apps = false
   calc.seq = calc.seq + 1
   panel.setNeedsFrameTick(false)
+end
+
+-- Settings read by custom surfaces participate in runtime config invalidation.
+function onConfigChanged()
+  config = loadConfig()
+  if isOpen then
+    flags.apps = true
+    panel.setNeedsFrameTick(true)
+  end
 end

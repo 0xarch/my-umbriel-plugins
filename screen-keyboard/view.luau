@@ -36,6 +36,10 @@ local function request(action, code)
 end
 
 local function build(snapshot, preview)
+  local radiusScale = math.max(0, math.min(2, tonumber(noctalia.getSetting("shell.corner_radius_scale")) or 1))
+  local uiScale = math.max(0.1, tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1)
+  local buttonBorder = noctalia.getSetting("shell.button_borders") ~= false and 1 / uiScale or 0
+  local popupBorder = noctalia.getSetting("shell.popup_borders") ~= false and 1 / uiScale or 0
   local width = snapshot.width or 1060
   local unit = (width - 24) / 18.5
   local keyHeight = snapshot.key_height or 48
@@ -55,7 +59,8 @@ local function build(snapshot, preview)
             paddingH = 2, paddingV = 2 }, {
             ui.row({ key = "key-" .. code, width = math.max(4, cellWidth - 4), height = keyHeight - 4,
               fill = active and "primary_container" or "surface_container_highest",
-              radius = 5, align = "center", justify = "center", onClick = function() request("key", code) end,
+              radius = 5 * radiusScale, border = "outline_variant", borderWidth = buttonBorder,
+              align = "center", justify = "center", onClick = function() request("key", code) end,
               tooltip = item.label:gsub("\n", " / ") }, {
               ui.label({ text = item.label, fontSize = fontSize, fontWeight = "medium",
                 color = active and "on_primary_container" or "on_surface", maxLines = 2,
@@ -74,7 +79,8 @@ local function build(snapshot, preview)
   local function grip(side, offset)
     local path = side == "right" and snapshot.drag_right_path or snapshot.drag_path
     return ui.column({ key = "drag-" .. side, width = gripWidth, height = 34,
-      fill = "surface_container_highest", radius = 5 }, {
+      fill = "surface_container_highest", radius = 5 * radiusScale,
+      border = "outline_variant", borderWidth = buttonBorder }, {
       ui.pixelStream({ key = "pointer-" .. side, path = (not preview and path) or "",
         width = gripWidth, height = 34,
         scaleX = snapshot.dragging and 3 * snapshot.placement.screen_width / snapshot.placement.scale / gripWidth or 1,
@@ -127,7 +133,7 @@ local function build(snapshot, preview)
     opacity = preview and (snapshot.dragging and 1 or 0) or (snapshot.dragging and 0 or 1),
     translateX = preview and snapshot.placement.left / snapshot.placement.scale or 0,
     translateY = preview and snapshot.placement.top / snapshot.placement.scale or 0,
-    radius = 12, fill = "surface_container", border = "outline_variant", borderWidth = 1 }, children)
+    radius = 12 * radiusScale, fill = "surface_container", border = "outline_variant", borderWidth = popupBorder }, children)
   -- The host stretches its root to the surface width. This transparent wrapper
   -- keeps the keyboard card at its own width during full-output capture.
   return ui.column({ key = "surface", align = "start",

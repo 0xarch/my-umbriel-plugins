@@ -6,4 +6,7 @@ local function render(value)
   end
 end
 noctalia.state.watch("screen-keyboard.state", render)
+function onConfigChanged()
+  render(noctalia.state.get("screen-keyboard.state"))
+end
 render(noctalia.state.get("screen-keyboard.state"))

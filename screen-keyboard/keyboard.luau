@@ -50,6 +50,9 @@ end
 local function render()
   layer.render(build(snapshot, false))
 end
+function onConfigChanged()
+  render()
+end
 noctalia.state.watch("screen-keyboard.state", function(value)
   if type(value) == "table" then
     snapshot = value

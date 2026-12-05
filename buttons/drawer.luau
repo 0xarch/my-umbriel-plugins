@@ -293,6 +293,9 @@ local function layoutNodes()
 end
 
 local function gridNodes()
+  local radiusScale = math.max(0, math.min(2, tonumber(noctalia.getSetting("shell.corner_radius_scale")) or 1))
+  local uiScale = math.max(0.1, tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1)
+  local borderWidth = noctalia.getSetting("shell.button_borders") ~= false and 1 / uiScale or 0
   local capacity = data.rows * data.columns
   local pages = math.max(1, math.ceil(#data.items / capacity))
   page = math.min(page, pages)
@@ -327,10 +330,10 @@ local function gridNodes()
           -- vertical icon/name layout and colors in a purely visual layer.
           table.insert(tiles, ui.column({ key = "tile-" .. item.id, width = width, height = height }, {
             ui.column({ key = "face-" .. item.id, width = width, height = height,
-              gap = 6, padding = 6, align = "center", justify = "center", radius = 10,
+              gap = 6, padding = 6, align = "center", justify = "center", radius = 10 * radiusScale,
               fill = active and "primary" or "surface_container_high",
               border = swapSource == index and (active and "on_primary" or "primary") or "outline_variant",
-              borderWidth = swapSource == index and 2 or 0,
+              borderWidth = swapSource == index and 2 or borderWidth,
               opacity = state.busy and not editing and 0.6 or 1,
             }, {
               ui.glyph({ name = state.glyph, size = data.rows >= 4 and 20 or 30,
@@ -429,6 +432,11 @@ function onClose()
   -- Editors use explicit Save; closing or dismissing discards an unsaved draft.
   draft, layoutDraft = nil, nil
   opened, swapSource = false, nil
+end
+
+function onConfigChanged()
+  focusMode = noctalia.getConfig("focus_mode") == true
+  if opened then render() end
 end
 
 function onKey(chord, pressed)

@@ -5,7 +5,7 @@
 [[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.11"
+version = "0.6.12"
 author = "io.soloev"
 license = "MIT"
 icon = "rocket"
@@ -29,7 +29,7 @@ dependencies = ["umbriel"]
 [[plugin]]
 id = "io.soloev/buttons"
 name = "Buttons"
-version = "0.2.1"
+version = "0.2.2"
 author = "io.soloev"
 license = "MIT"
 icon = "layout-grid"
@@ -53,7 +53,7 @@ dependencies = ["python3", "umbriel"]
 [[plugin]]
 id = "io.soloev/screen-keyboard"
 name = "Screen Keyboard"
-version = "0.4.1"
+version = "0.4.2"
 author = "io.soloev"
 license = "MIT"
 icon = "keyboard"
