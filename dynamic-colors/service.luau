@@ -1,6 +1,6 @@
 --!nonstrict
 -- One service owns generation; helpers never publish or reload the live theme.
-local NAME = "0xarch"
+local NAME = "generated"
 local running = false
 local completed = nil
 local observed = nil
@@ -25,7 +25,7 @@ end
 
 local function status()
   local age = lastHookAt and tostring(math.floor(noctalia.nowMs() - lastHookAt)) .. "ms" or "never"
-  local message = "version=0.1.3 phase=" .. phase .. " hooks=" .. tostring(hookCount)
+  local message = "version=0.1.4 phase=" .. phase .. " hooks=" .. tostring(hookCount)
     .. " last_hook_age=" .. age .. " detected_by=" .. detectedBy
     .. " generation_ms=" .. tostring(lastGenerationMs or "unknown")
     .. " reload_ms=" .. tostring(lastReloadMs or "unknown")
@@ -74,7 +74,7 @@ local function snapshot()
   local image = noctalia.wallpaperPath(connector)
   if not image or image == "" then return nil end
   local scheme = noctalia.getConfig("scheme_file") or ""
-  if scheme == "" then scheme = noctalia.pluginDir() .. "/schemes/0xarch.json" end
+  if scheme == "" then scheme = noctalia.pluginDir() .. "/schemes/generated.json" end
   scheme = noctalia.expandPath(scheme)
   local key = noctalia.json.encode({ connector, image, stamp(image, "image"), scheme, stamp(scheme, "scheme") })
   return { key = key, image = image, scheme = scheme }
@@ -102,7 +102,7 @@ local function launch(job)
   local ok, err = noctalia.mkdirAll(directory)
   if not ok then failed("cannot create palette directory: " .. tostring(err)); return end
   sequence = sequence + 1
-  local candidate = directory .. "/.0xarch-dynamic-colors-"
+  local candidate = directory .. "/.generated-dynamic-colors-"
     .. tostring(noctalia.nowMs()) .. "-" .. tostring(sequence) .. ".tmp"
   local destination = directory .. "/" .. NAME .. ".json"
   local existed = noctalia.fileExists(destination)
@@ -141,7 +141,7 @@ local function launch(job)
       running = false
       report("generated " .. NAME .. "; select it in custom palettes or send the apply event")
       phase = "idle"
-      if not existed then noctalia.notify("Dynamic Colors", "0xarch palette generated. Select it in custom palettes.") end
+      if not existed then noctalia.notify("Dynamic Colors", "generated palette generated. Select it in custom palettes.") end
       return
     end
     local command = { "noctalia", "msg", "config-reload" }
@@ -173,7 +173,11 @@ end
 function update()
   local now = noctalia.nowMs()
   if now >= nextPoll then
-    nextPoll = now + math.max(1, tonumber(noctalia.getConfig("poll_seconds")) or 5) * 1000
+    if noctalia.getConfig("polling_enabled") ~= false then
+      nextPoll = now + math.max(1, tonumber(noctalia.getConfig("poll_seconds")) or 5) * 1000
+    else
+      nextPoll = math.huge
+    end
     local job = snapshot()
     local key = job and job.key or nil
     if key ~= observed then
@@ -228,4 +232,4 @@ function onConfigChanged()
 end
 
 noctalia.setUpdateInterval(250)
-report("service started; version=0.1.3; waiting for wallpaper hooks")
+report("service started; version=0.1.4; waiting for wallpaper hooks")

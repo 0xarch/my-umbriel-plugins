@@ -2,11 +2,15 @@
   "settings": {
     "scheme_file": {
       "label": "方案文件",
-      "description": "JSON 模板的绝对路径或 ~/ 路径。留空使用内置的 0xarch M3 Rainbow 方案。"
+      "description": "JSON 模板的绝对路径或 ~/ 路径。留空使用内置的 generated M3 Rainbow 方案。"
     },
     "output": {
       "label": "取色显示器",
       "description": "用于取色的显示器接口名。留空按名称排序选择首个已连接显示器。"
+    },
+    "polling_enabled": {
+      "label": "开启轮询",
+      "description": "定时检查壁纸和方案文件。关闭后由壁纸 Hook 或手动生成触发；启动和设置变化仍检查一次。"
     },
     "poll_seconds": {
       "label": "检查间隔（秒）",
