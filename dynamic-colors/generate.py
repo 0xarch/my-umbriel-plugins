@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Generate a Noctalia format-2 fixed palette without touching the live shell."""
 import argparse
+import importlib.util
 import json
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+from material import Material
 
 
 ROLES = (
@@ -60,12 +63,14 @@ def merge_overrides(target, overrides, tokens):
 
 def generate(image, scheme_path, timings=None):
   scheme = json.loads(scheme_path.read_text())
-  if not isinstance(scheme, dict) or scheme.get("version") != 1:
-    raise ValueError("scheme version must be 1")
-  unknown = scheme.keys() - {"version", "base_scheme", "overrides"}
+  if not isinstance(scheme, dict) or type(scheme.get("version")) is not int or scheme["version"] not in (1, 2):
+    raise ValueError("scheme version must be 1 or 2")
+  version = scheme["version"]
+  unknown = scheme.keys() - ({"version", "base_scheme", "overrides"} if version == 1 else {"version", "algorithm", "overrides"})
   if unknown:
     raise ValueError(f"unknown scheme fields: {sorted(unknown)}")
-  base = scheme.get("base_scheme", "m3-rainbow")
+  # The built-in extractor supplies only source_color to version-2 algorithms.
+  base = scheme.get("base_scheme", "m3-rainbow") if version == 1 else "m3-tonal-spot"
   if not isinstance(base, str) or base not in SCHEMES:
     raise ValueError(f"unknown base_scheme: {base!r}")
   # Absolute image paths cannot be interpreted as CLI flags. No shell expansion.
@@ -79,6 +84,36 @@ def generate(image, scheme_path, timings=None):
   if result.returncode:
     raise ValueError(f"Noctalia generation failed: {result.stderr.strip()}")
   tokens = json.loads(result.stdout)
+  if version == 2:
+    algorithm = scheme.get("algorithm")
+    if not isinstance(algorithm, str) or not algorithm:
+      raise ValueError("version-2 scheme requires an algorithm file")
+    algorithm_path = Path(algorithm).expanduser()
+    if not algorithm_path.is_absolute():
+      algorithm_path = scheme_path.parent / algorithm_path
+    spec = importlib.util.spec_from_file_location("dynamic_colors_user_algorithm", algorithm_path)
+    if spec is None or spec.loader is None:
+      raise ValueError("algorithm must be a Python file")
+    module = importlib.util.module_from_spec(spec)
+    source_color = color(tokens["dark"]["source_color"])
+    algorithm_started = time.perf_counter()
+    sys.path.insert(0, str(algorithm_path.resolve().parent))
+    try:
+      spec.loader.exec_module(module)
+      tokens = module.generate(source_color, Material())
+    finally:
+      sys.path.pop(0)
+    if timings is not None:
+      timings["algorithm_ms"] = round((time.perf_counter() - algorithm_started) * 1000)
+    if not isinstance(tokens, dict) or set(tokens) != {"dark", "light"}:
+      raise ValueError("algorithm must return dark and light token maps")
+    for variant in ("dark", "light"):
+      if not isinstance(tokens[variant], dict):
+        raise ValueError("algorithm modes must be token objects")
+      for key, value in tokens[variant].items():
+        if not isinstance(key, str):
+          raise ValueError("algorithm token names must be strings")
+        color(value)
   palette = {"version": 2}
   overrides = scheme.get("overrides", {})
   if not isinstance(overrides, dict) or overrides.keys() - {"dark", "light"}:
@@ -105,7 +140,7 @@ def main():
       out.write("\n")
     timings["helper_total_ms"] = round((time.perf_counter() - started) * 1000)
     print(json.dumps(timings))
-  except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+  except Exception as error:
     print(f"dynamic-colors: {error}", file=sys.stderr)
     return 1
   return 0

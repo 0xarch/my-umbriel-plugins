@@ -18,6 +18,7 @@ local lastGenerationMs = nil
 local lastReloadMs = nil
 local phase = "idle"
 local stamps = {}
+local schemeCache = nil
 
 local function report(message)
   noctalia.log("dynamic-colors: " .. message)
@@ -25,7 +26,7 @@ end
 
 local function status()
   local age = lastHookAt and tostring(math.floor(noctalia.nowMs() - lastHookAt)) .. "ms" or "never"
-  local message = "version=0.1.4 phase=" .. phase .. " hooks=" .. tostring(hookCount)
+  local message = "version=0.2.0 phase=" .. phase .. " hooks=" .. tostring(hookCount)
     .. " last_hook_age=" .. age .. " detected_by=" .. detectedBy
     .. " generation_ms=" .. tostring(lastGenerationMs or "unknown")
     .. " reload_ms=" .. tostring(lastReloadMs or "unknown")
@@ -76,7 +77,23 @@ local function snapshot()
   local scheme = noctalia.getConfig("scheme_file") or ""
   if scheme == "" then scheme = noctalia.pluginDir() .. "/schemes/generated.json" end
   scheme = noctalia.expandPath(scheme)
-  local key = noctalia.json.encode({ connector, image, stamp(image, "image"), scheme, stamp(scheme, "scheme") })
+  local schemeStamp = stamp(scheme, "scheme")
+  if not schemeCache or schemeCache.path ~= scheme or schemeCache.stamp ~= schemeStamp then
+    local contents = noctalia.readFile(scheme)
+    local ok, decoded = pcall(noctalia.json.decode, contents or "")
+    local algorithm = nil
+    if ok and type(decoded) == "table" and decoded.version == 2 and type(decoded.algorithm) == "string" then
+      algorithm = decoded.algorithm
+      if algorithm:sub(1, 1) ~= "/" and algorithm:sub(1, 1) ~= "~" then
+        algorithm = (scheme:match("^(.*)/") or ".") .. "/" .. algorithm
+      end
+      algorithm = noctalia.expandPath(algorithm)
+    end
+    schemeCache = { path = scheme, stamp = schemeStamp, algorithm = algorithm }
+  end
+  local algorithm = schemeCache.algorithm or ""
+  local algorithmStamp = algorithm ~= "" and stamp(algorithm, "algorithm") or "none"
+  local key = noctalia.json.encode({ connector, image, stamp(image, "image"), scheme, schemeStamp, algorithm, algorithmStamp })
   return { key = key, image = image, scheme = scheme }
 end
 
@@ -232,4 +249,4 @@ function onConfigChanged()
 end
 
 noctalia.setUpdateInterval(250)
-report("service started; version=0.1.4; waiting for wallpaper hooks")
+report("service started; version=0.2.0; waiting for wallpaper hooks")

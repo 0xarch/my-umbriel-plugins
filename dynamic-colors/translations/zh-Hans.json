@@ -2,7 +2,7 @@
   "settings": {
     "scheme_file": {
       "label": "方案文件",
-      "description": "JSON 模板的绝对路径或 ~/ 路径。留空使用内置的 generated M3 Rainbow 方案。"
+      "description": "方案 JSON 的绝对路径或 ~/ 路径。留空使用内置 Rainbow 算法；自定义时同时复制 generated.json 与 rainbow.py。"
     },
     "output": {
       "label": "取色显示器",
