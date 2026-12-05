@@ -5,7 +5,7 @@
 [[plugin]]
 id = "io.soloev/dynamic-colors"
 name = "Dynamic Colors"
-version = "0.1.0"
+version = "0.1.1"
 plugin_api = 46
 author = "io.soloev"
 license = "MIT"
@@ -17,7 +17,7 @@ dependencies = ["python3"]
 [[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.13"
+version = "0.6.14"
 author = "io.soloev"
 license = "MIT"
 icon = "rocket"
@@ -29,7 +29,7 @@ dependencies = ["python3", "python-gobject", "io.soloev/desktop-entries"]
 [[plugin]]
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.14"
+version = "0.5.15"
 author = "io.soloev"
 license = "MIT"
 icon = "layout-bottombar"
@@ -89,7 +89,7 @@ dependencies = ["flatpak", "umbriel", "sh", "kill", "sleep"]
 [[plugin]]
 id = "io.soloev/desktop-entries"
 name = "Desktop Entries"
-version = "0.1.0"
+version = "0.1.1"
 plugin_api = 46
 author = "io.soloev"
 license = "MIT"

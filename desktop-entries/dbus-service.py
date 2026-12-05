@@ -2,11 +2,20 @@
 """Session D-Bus desktop catalog. Desktop-file parsing stays off the GLib loop."""
 import json
 import os
+import sys
 import subprocess
 import threading
 import tempfile
 import time
 from gi.repository import Gio, GLib
+
+
+def host_disconnected(source, condition):
+    # runStream owns the read end. Detect its closure even while D-Bus is idle.
+    os._exit(0)
+
+
+GLib.io_add_watch(sys.stdout.fileno(), GLib.IO_HUP | GLib.IO_ERR, host_disconnected)
 
 NAME = "io.soloev.DesktopEntries"
 PATH = "/io/soloev/DesktopEntries"
