@@ -379,9 +379,11 @@ local function makeTile(tile, showTitles, titleWidth)
   local ts = tileSize()
   local tileWidth = isVertical and geometry.tileHeight or ts
   local tileHeight = isVertical and ts or geometry.tileHeight
-  if geometry.edgeHover then
-    local span = math.max(1, C.panelThickness - (renderGrouped and 4 or 0))
-    if isVertical then tileWidth = span else tileHeight = span end
+  local availableCross = math.max(1, C.panelThickness - (renderGrouped and 4 or 0))
+  if isVertical then
+    tileWidth = geometry.edgeHover and availableCross or math.min(tileWidth, availableCross)
+  else
+    tileHeight = geometry.edgeHover and availableCross or math.min(tileHeight, availableCross)
   end
   local fullWidth = showTitles and tileWidth + geometry.titleGap + titleWidth or tileWidth
 
@@ -445,10 +447,13 @@ local function makeTile(tile, showTitles, titleWidth)
     stripHeight = math.max(stripHeight, isVertical and 12 or 10)
   end
 
-  local iconTop = (tileHeight - geometry.iconHeight) / 2
+  -- A fixed full-height icon layer anchors the indicator independently of
+  -- fractional artwork sizes. The host may center/crop a large icon, but the
+  -- hover surface and indicator origin retain the available capsule extent.
   local stackChildren = {
-    ui.box({ width = 1, height = iconTop, fill = "#00000000" }),
-    children[1],
+    ui.box({ width = 1, height = 0, fill = "#00000000" }),
+    ui.row({ key = "icon-layer", width = tileWidth, height = tileHeight,
+      align = "center", justify = "center" }, { children[1] }),
   }
   if #indicatorChildren > 0 then
     local width = isVertical and stripHeight or stripWidth
@@ -460,8 +465,11 @@ local function makeTile(tile, showTitles, titleWidth)
     table.insert(stackChildren, strip({
       key = "indicators", width = width, height = height, gap = gap,
       align = "center", justify = "center",
-      translateX = x - (tileWidth - width) / 2,
-      translateY = y - (iconTop + geometry.iconHeight),
+      -- Flex centers with floor() on the cross axis and arranges children
+      -- with round() on the main axis, AFTER applying contentScale. Undo
+      -- those actual origins instead of the unrounded nominal dimensions.
+      translateX = x - math.floor((tileWidth - width) * C.contentScale / 2) / C.contentScale,
+      translateY = y - math.floor(tileHeight * C.contentScale + 0.5) / C.contentScale,
     }, indicatorChildren))
   end
   local iconStack = ui.column({
