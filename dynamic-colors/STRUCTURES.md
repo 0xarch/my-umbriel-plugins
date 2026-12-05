@@ -89,7 +89,7 @@ noctalia msg plugin io.soloev/dynamic-colors:service all wallpaper-changed
 noctalia msg plugin io.soloev/dynamic-colors:service all status
 ```
 
-摘要包含运行代码版本、任务阶段 `phase`、收到的壁纸 hook 数量 `hooks`、距离最近一次通知的时间 `last_hook_age`、最近一次输入变化的检测来源 `detected_by`，以及最近一次生成和重载请求的耗时。计数从 service 加载开始，热重载或重新启用会重置。`status` 只报告状态，不触发生成或修改配色。
+摘要包含运行代码版本、任务阶段 `phase`、收到的壁纸 hook 数量 `hooks`、距离最近一次通知的时间 `last_hook_age`、最近一次输入变化的检测来源 `detected_by`，以及最近一次生成尝试和重载请求的耗时。生成尝试可能被过期检查丢弃，`generation_ms` 不代表从 hook 到最终应用的总时长；日志中的 `discarded stale generation` 表示该次结果没有发布。计数从 service 加载开始，热重载或重新启用会重置。`status` 只报告状态，不触发生成或修改配色。
 
 - 切换壁纸后 `hooks` 没有增加：通知未到达这个 service；检查有效 hook、命令执行结果、实例环境和入口名称。
 - `hooks` 增加但日志为 `hook check found unchanged selected wallpaper and scheme`：通知到达时，取色显示器的输入与已生成结果一致；检查显示器选择及事件时序。
@@ -129,13 +129,15 @@ rg 'dynamic-colors:' ~/.cache/noctalia/noctalia.log
 
 模板采用 Matugen 风格的颜色引用子集，不提供表达式、过滤器或任意代码执行。所有引用使用基础生成结果，覆盖之间不互相依赖。非法字段、缺失 token、非十六进制颜色或生成失败会保留上一次生成文件。
 
-service 定时检查壁纸路径、文件修改时间与大小，以及方案文件修改时间与大小。相同路径、修改时间和大小的内容替换可通过 `regenerate` 手动触发：
+service 定时检查壁纸路径、文件修改时间与大小，以及方案文件修改时间与大小。文件修改时间使用固定基准比较，允许 1ms 内的时钟转换误差；基准只在确认变化后更新。相同路径、大小且修改时间差不超过 1ms 的内容替换可通过 `regenerate` 手动触发：
 
 ```sh
 noctalia msg plugin io.soloev/dynamic-colors:service all regenerate
 ```
 
 ## 人工验证
+
+更新插件后停用再启用 service，使用 `status` 确认运行代码版本与插件版本一致；磁盘文件和插件列表的版本不代表后台 service 已重载。
 
 1. 启用插件后，确认主题列表中出现 `0xarch`，并选中它。
 2. 按上述步骤配置 hook，通过 `config-get` 确认有效值包含插件命令。

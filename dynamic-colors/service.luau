@@ -17,6 +17,7 @@ local detectedBy = "none"
 local lastGenerationMs = nil
 local lastReloadMs = nil
 local phase = "idle"
+local stamps = {}
 
 local function report(message)
   noctalia.log("dynamic-colors: " .. message)
@@ -24,7 +25,7 @@ end
 
 local function status()
   local age = lastHookAt and tostring(math.floor(noctalia.nowMs() - lastHookAt)) .. "ms" or "never"
-  local message = "version=0.1.2 phase=" .. phase .. " hooks=" .. tostring(hookCount)
+  local message = "version=0.1.3 phase=" .. phase .. " hooks=" .. tostring(hookCount)
     .. " last_hook_age=" .. age .. " detected_by=" .. detectedBy
     .. " generation_ms=" .. tostring(lastGenerationMs or "unknown")
     .. " reload_ms=" .. tostring(lastReloadMs or "unknown")
@@ -39,10 +40,26 @@ local function configDirectory()
   return base .. "/noctalia"
 end
 
-local function stamp(path)
+local function stamp(path, slot)
   local info = noctalia.fileInfo(path)
-  if not info or info.isDir then return "missing" end
-  return tostring(info.mtime) .. ":" .. tostring(info.size)
+  local exists = info ~= nil and not info.isDir
+  local previous = stamps[slot]
+  -- fileInfo converts between clocks using two now() samples. An unchanged
+  -- file can acquire tiny mtime differences; stringifying those causes false
+  -- invalidations. Keep the accepted baseline and tolerate sub-ms noise rather
+  -- than rounding into buckets (which can jitter across a bucket boundary).
+  if previous and previous.path == path and previous.exists == exists then
+    if not exists or (previous.size == info.size and math.abs(previous.mtime - info.mtime) <= 0.001) then
+      return tostring(previous.revision)
+    end
+  end
+  local revision = previous and previous.revision + 1 or 1
+  stamps[slot] = {
+    path = path, exists = exists, revision = revision,
+    size = exists and info.size or nil,
+    mtime = exists and info.mtime or nil,
+  }
+  return tostring(revision)
 end
 
 local function snapshot()
@@ -59,7 +76,7 @@ local function snapshot()
   local scheme = noctalia.getConfig("scheme_file") or ""
   if scheme == "" then scheme = noctalia.pluginDir() .. "/schemes/0xarch.json" end
   scheme = noctalia.expandPath(scheme)
-  local key = noctalia.json.encode({ connector, image, stamp(image), scheme, stamp(scheme) })
+  local key = noctalia.json.encode({ connector, image, stamp(image, "image"), scheme, stamp(scheme, "scheme") })
   return { key = key, image = image, scheme = scheme }
 end
 
@@ -211,4 +228,4 @@ function onConfigChanged()
 end
 
 noctalia.setUpdateInterval(250)
-report("service started; version=0.1.2; waiting for wallpaper hooks")
+report("service started; version=0.1.3; waiting for wallpaper hooks")
