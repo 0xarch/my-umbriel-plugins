@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "scheme_file": {
+      "label": "Scheme file",
+      "description": "Absolute or ~/ JSON template path. Empty uses the bundled 0xarch M3 Rainbow scheme."
+    },
+    "output": {
+      "label": "Wallpaper output",
+      "description": "Connector used for colors. Empty uses the first connected output, sorted by name."
+    },
+    "poll_seconds": {
+      "label": "Check interval (seconds)",
+      "description": "Checks wallpaper and scheme changes; the wallpaper_changed hook triggers an immediate check."
+    }
+  }
+}

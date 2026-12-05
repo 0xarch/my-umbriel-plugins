@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "base_scheme": "m3-rainbow",
+  "overrides": {
+    "dark": {
+      "primary": "{{ colors.primary.dark.hex }}"
+    },
+    "light": {
+      "primary": "{{ colors.primary.light.hex }}"
+    }
+  }
+}

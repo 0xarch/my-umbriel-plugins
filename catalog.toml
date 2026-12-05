@@ -3,6 +3,18 @@
 # Keep one [[plugin]] row per plugin subdirectory.
 
 [[plugin]]
+id = "io.soloev/dynamic-colors"
+name = "Dynamic Colors"
+version = "0.1.0"
+plugin_api = 46
+author = "io.soloev"
+license = "MIT"
+icon = "palette"
+description = "Wallpaper-driven custom palettes with editable color templates."
+tags = ["service", "utility", "theme"]
+dependencies = ["python3"]
+
+[[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
 version = "0.6.13"
