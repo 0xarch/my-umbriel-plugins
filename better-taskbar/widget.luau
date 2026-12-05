@@ -25,6 +25,9 @@ local appIndex = {}
 local C = {}
 local appearance, geometry, barContext
 local renderGrouped = false
+-- Replace only indicator controls on configuration changes. App/icon controls
+-- retain their identity and cached textures.
+local indicatorRevision = 0
 
 local function readConfig()
   local function bool(key, fallback)
@@ -433,7 +436,8 @@ local function makeTile(tile, showTitles, titleWidth)
     local across = isVertical and props.width or props.height
     stripWidth = stripWidth + along + (i > 1 and gap or 0)
     stripHeight = math.max(stripHeight, across)
-    props.key = "indicator-" .. tostring(window.id)
+    props.key = "indicator-" .. tostring(window.id) .. ":" .. tostring(props.width)
+      .. ":" .. tostring(props.height) .. ":" .. tostring(props.radius)
     table.insert(indicatorChildren, ui.box(props))
   end
   if winCount > limit then
@@ -463,7 +467,11 @@ local function makeTile(tile, showTitles, titleWidth)
     local y = isVertical and (tileHeight - height) / 2 or indicatorCrossPosition(tileHeight, height)
     local strip = isVertical and ui.column or ui.row
     table.insert(stackChildren, strip({
-      key = "indicators", width = width, height = height, gap = gap,
+      key = "indicators:" .. tostring(indicatorRevision) .. ":" .. C.appearanceProfile
+        .. ":" .. C.panelPosition .. ":" .. tostring(C.contentScale)
+        .. ":" .. tostring(width) .. ":" .. tostring(height)
+        .. ":" .. tostring(x) .. ":" .. tostring(y),
+      width = width, height = height, gap = gap,
       align = "center", justify = "center",
       -- Flex centers with floor() on the cross axis and arranges children
       -- with round() on the main axis, AFTER applying contentScale. Undo
@@ -1052,6 +1060,7 @@ function update()
 end
 
 function onConfigChanged()
+  indicatorRevision = indicatorRevision + 1
   readConfig()
   render()
 end

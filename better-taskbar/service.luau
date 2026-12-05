@@ -372,18 +372,17 @@ local function launchApp(appId)
       noctalia.notifyError(noctalia.tr("notify.launch_failed", { app = appDisplayName(appId) }))
       return
     end
-    local argv = nil
-    if type(info.path) == "string" and noctalia.commandExists("gio") then
-      argv = { "gio", "launch", info.path }
-    elseif noctalia.commandExists("gtk-launch") then
-      argv = { "gtk-launch", info.id }
+    -- Like Launchpad, launch desktop applications without a callback. The
+    -- callback overload captures stdout/stderr and enforces a command timeout;
+    -- a launcher that stays running can then be killed with its process group.
+    -- Desktop launchers preserve Terminal, Path and D-Bus activation semantics.
+    if type(info.id) == "string" and info.id ~= "" and noctalia.commandExists("gtk-launch") then
+      if noctalia.runAsync({ "gtk-launch", info.id }) then return end
     end
-    local function onDone(result)
-      if result == nil or result.exitCode ~= 0 then
-        noctalia.notifyError(noctalia.tr("notify.launch_failed", { app = appDisplayName(appId) }))
-      end
+    if type(info.path) == "string" and info.path ~= "" and noctalia.commandExists("gio") then
+      if noctalia.runAsync({ "gio", "launch", info.path }) then return end
     end
-    if argv == nil or not noctalia.runAsync(argv, onDone, 15000) then onDone(nil) end
+    noctalia.notifyError(noctalia.tr("notify.launch_failed", { app = appDisplayName(appId) }))
   end)
 end
 
