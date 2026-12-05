@@ -42,6 +42,58 @@ end
 
 M.profiles.default = default
 
+-- Edge profiles use one rectangular segment per window across the tile's
+-- main axis. The widget supplies the segment width after subtracting gaps,
+-- and maps inner/outer to the physical bar edge for its output/orientation.
+-- Indicator dimensions here are horizontal; the widget rotates vertical bars.
+local function edgeProfile(edge)
+  local profile = {}
+  function profile.geometry(config)
+    local geometry = default.geometry(config)
+    geometry.indicatorWidth = geometry.tileWidth
+    geometry.indicatorHeight = 3
+    geometry.indicatorGap = 2
+    geometry.indicatorLimit = math.huge
+    geometry.indicatorEdge = edge
+    geometry.fullWidthIndicators = true
+    geometry.edgeHover = true
+    return geometry
+  end
+  function profile.hover(config, context)
+    local props = default.hover(config, context)
+    props.radius = 0
+    return props
+  end
+  function profile.indicator(_config, context)
+    return { width = context.width, height = context.height, radius = 0, fill = context.fill }
+  end
+  return profile
+end
+
+M.profiles.kde = edgeProfile("inner")
+M.profiles.windows10 = edgeProfile("outer")
+
+local windows11 = {}
+function windows11.geometry(config)
+  local geometry = default.geometry(config)
+  geometry.indicatorWidth = 8
+  geometry.indicatorHeight = 3
+  geometry.inactiveIndicatorWidth = 3
+  geometry.inactiveIndicatorHeight = 3
+  geometry.indicatorGap = 2
+  geometry.variableIndicators = true
+  return geometry
+end
+windows11.hover = default.hover
+function windows11.indicator(_config, context)
+  local active = context.window ~= nil and context.window.active == true
+  return {
+    width = active and 8 or 3, height = 3, radius = 1.5,
+    fill = context.fill,
+  }
+end
+M.profiles.windows11 = windows11
+
 function M.resolve(id)
   return M.profiles[id] or default
 end

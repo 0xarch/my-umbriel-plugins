@@ -43,8 +43,8 @@
       "label": "Window indicator opacity"
     },
     "indicator_position": {
-      "description": "Vertical position of the indicator dots: 0 centers on the tile, 1.0 (default) hugs the bottom edge. Range -1.25 to 1.25, scaling with the icon size.",
-      "label": "Indicator vertical position"
+      "description": "Offset toward the screen edge: 0 centers the indicators, 1 hugs the edge. Range -1.5 to 1.5. KDE and Windows 10 use fixed panel edges.",
+      "label": "Indicator position"
     },
     "empty_color": {
       "description": "Color of an empty workspace label.",
@@ -156,7 +156,22 @@
     "appearance_profile": {
       "label": "Appearance",
       "description": "Taskbar appearance profile.",
-      "default": "Default"
+      "default": "Default",
+      "kde": "KDE",
+      "windows10": "Windows 10",
+      "windows11": "Windows 11"
+    },
+    "panel_position": {
+      "label": "Panel direction",
+      "description": "Screen edge containing this panel. Indicator directions rotate with this selection.",
+      "bottom": "Bottom",
+      "top": "Top",
+      "left": "Left",
+      "right": "Right"
+    },
+    "panel_thickness": {
+      "label": "Panel thickness",
+      "description": "Cross-axis span in widget units for edge indicators and rectangular hover backgrounds. Match the visible panel thickness; adjust for bar scaling and capsule padding."
     }
   },
   "tooltip": {

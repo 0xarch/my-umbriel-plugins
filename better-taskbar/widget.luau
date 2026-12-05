@@ -56,6 +56,8 @@ local function readConfig()
 
   C = {
     appearanceProfile = text("appearance_profile", "default"),
+    panelPosition = text("panel_position", barWidget.isVertical() and "left" or "bottom"),
+    panelThickness = math.max(1, number("panel_thickness", 34)),
     showAllOutputs = bool("show_all_outputs", false),
     onlyActiveWorkspace = bool("only_active_workspace", false),
     showRunning = bool("show_running", true),
@@ -97,6 +99,10 @@ local function readConfig()
   geometry = appearance.geometry(C)
 end
 
+local function panelVertical()
+  return C.panelPosition == "left" or C.panelPosition == "right"
+end
+
 local function iconSize()
   return math.max(geometry.iconWidth, geometry.iconHeight)
 end
@@ -110,21 +116,18 @@ local function tileSize()
   return geometry.tileWidth
 end
 
--- Indicator placement: target = vertical center of the dot row inside the
--- tile. Returns (topSpacer, columnGap) solving both constraints exactly:
--- iconCenter = ts/2 and dotRowCenter = target. The relative position scales
--- with the tile size, which follows iconSize. Works for any target because
--- the column gets an explicit height and start-justification - no reliance
--- on the flex centering of overflowing content.
-local function indicatorLayout(ts)
-  local p = geometry.indicatorPosition
-  if type(p) ~= "number" then
-    p = 1.0
+-- Positive offset points toward the screen edge. Its original displacement
+-- formula is retained; extending the clamp does not rescale existing values.
+local function indicatorCrossPosition(cross, thickness)
+  local outward = (C.panelPosition == "top" or C.panelPosition == "left") and -1 or 1
+  if geometry.indicatorEdge ~= nil then
+    local sign = geometry.indicatorEdge == "inner" and -outward or outward
+    return sign < 0 and 0 or cross - thickness
   end
-  p = math.max(-1.25, math.min(1.25, p))
-  local target = ts / 2 + p * (ts / 2 - dotSize() / 2 - 1)
-  local gap = target - dotSize() / 2 - ts / 2 - geometry.iconHeight / 2
-  return ts - target + dotSize() / 2, gap
+  local p = math.max(-1.5, math.min(1.5, geometry.indicatorPosition or 1))
+  -- An overflow-count label may make the strip taller than its marks. Keep
+  -- the displacement based on the mark size, as in the original formula.
+  return cross / 2 + outward * p * (cross / 2 - geometry.indicatorHeight / 2 - 1) - thickness / 2
 end
 
 local function lower(value)
@@ -326,11 +329,9 @@ local function switchWorkspace(workspace)
   })
 end
 
+-- Workspace dot-only mode has no icon tile or edge indicator strip.
 local function makeDot(fill, window)
-  return ui.box(appearance.indicator(C, {
-    width = geometry.indicatorWidth, height = geometry.indicatorHeight,
-    fill = fill, window = window, vertical = barWidget.isVertical(),
-  }))
+  return ui.box({ width = dotSize(), height = dotSize(), radius = dotSize() / 2, fill = fill })
 end
 
 -- Apply an opacity to a UiColor: palette roles take the "role/alpha" form,
@@ -360,8 +361,14 @@ end
 
 local function makeTile(tile, showTitles, titleWidth)
   local key = tile.key
-  local isVertical = barWidget.isVertical()
+  local isVertical = panelVertical()
   local ts = tileSize()
+  local tileWidth, tileHeight = ts, geometry.tileHeight
+  if geometry.edgeHover then
+    if isVertical then tileWidth = math.max(ts, C.panelThickness)
+    else tileHeight = math.max(tileHeight, C.panelThickness) end
+  end
+  local fullWidth = showTitles and tileWidth + geometry.titleGap + titleWidth or tileWidth
 
   local children = {}
   local path = iconPath(tile.appId)
@@ -385,56 +392,66 @@ local function makeTile(tile, showTitles, titleWidth)
     table.insert(children, fallback)
   end
 
-  -- Indicator dots: one per window. The focused window's dot uses the active
-  -- color, the rest the window indicator color.
   local indicatorChildren = {}
   local winCount = #tile.windows
-  if winCount == 1 then
+  local limit = math.min(winCount, geometry.indicatorLimit)
+  local main = isVertical and tileHeight or fullWidth
+  local gap = geometry.indicatorGap
+  if geometry.fullWidthIndicators and limit > 1 then
+    gap = math.min(gap, main / (limit * 2))
+  end
+  local segment = geometry.fullWidthIndicators and (main - gap * math.max(0, limit - 1)) / math.max(1, limit)
+    or geometry.indicatorWidth
+  local stripWidth, stripHeight = 0, 0
+  for i = 1, limit do
+    local window = tile.windows[i]
     local fill = withAlpha(C.windowIndicatorColor, C.windowIndicatorOpacity)
-    if tile.windows[1].active == true and C.showActiveIndicator then
-      fill = C.activeIndicatorColor
-    end
-    table.insert(indicatorChildren, makeDot(fill, tile.windows[1]))
-  elseif winCount > 1 then
-    local limit = math.min(winCount, geometry.indicatorLimit)
-    for i = 1, limit do
-      local fill = withAlpha(C.windowIndicatorColor, C.windowIndicatorOpacity)
-      if tile.windows[i].active == true and C.showActiveIndicator then
-        fill = C.activeIndicatorColor
-      end
-      table.insert(indicatorChildren, makeDot(fill, tile.windows[i]))
-    end
-    if winCount > limit then
-      table.insert(indicatorChildren, ui.label({
-        text = "+" .. tostring(winCount - limit),
-        fontSize = 8,
-        color = withAlpha(C.windowIndicatorColor, C.windowIndicatorOpacity),
-      }))
-    end
+    if window.active == true and C.showActiveIndicator then fill = C.activeIndicatorColor end
+    local props = appearance.indicator(C, {
+      width = segment, height = geometry.indicatorHeight, fill = fill,
+      window = window, vertical = isVertical,
+    })
+    if isVertical then props.width, props.height = props.height, props.width end
+    local along = isVertical and props.height or props.width
+    local across = isVertical and props.width or props.height
+    stripWidth = stripWidth + along + (i > 1 and gap or 0)
+    stripHeight = math.max(stripHeight, across)
+    props.key = "indicator-" .. tostring(window.id)
+    table.insert(indicatorChildren, ui.box(props))
+  end
+  if winCount > limit then
+    local text = "+" .. tostring(winCount - limit)
+    -- A fixed label slot makes the rotated strip's extents predictable.
+    local label = ui.row({ width = 12, height = 10, align = "center", justify = "center" }, {
+      ui.label({ text = text, fontSize = 8, color = withAlpha(C.windowIndicatorColor, C.windowIndicatorOpacity) }),
+    })
+    table.insert(indicatorChildren, label)
+    stripWidth = stripWidth + gap + (isVertical and 10 or 12)
+    stripHeight = math.max(stripHeight, isVertical and 12 or 10)
   end
 
-  -- Stack: explicit tile-height column, start-justified. The top spacer and
-  -- gap are solved so the icon is exactly centered while the dot row lands
-  -- on the configured position; dots may visually overflow the tile edge.
-  local stackSpacer, stackGap = (geometry.tileHeight - geometry.iconHeight) / 2, 0
-  if #indicatorChildren > 0 then
-    stackSpacer, stackGap = indicatorLayout(geometry.tileHeight)
-  end
-
+  local iconTop = (tileHeight - geometry.iconHeight) / 2
   local stackChildren = {
-    ui.box({ width = 1, height = stackSpacer, fill = "#00000000" }),
+    ui.box({ width = 1, height = iconTop, fill = "#00000000" }),
     children[1],
   }
   if #indicatorChildren > 0 then
-    table.insert(stackChildren, ui.row({ gap = geometry.indicatorGap, align = "center" }, indicatorChildren))
+    local width = isVertical and stripHeight or stripWidth
+    local height = isVertical and stripWidth or stripHeight
+    local indicatorSpan = geometry.fullWidthIndicators and fullWidth or tileWidth
+    local x = isVertical and indicatorCrossPosition(tileWidth, width) or (indicatorSpan - width) / 2
+    local y = isVertical and (tileHeight - height) / 2 or indicatorCrossPosition(tileHeight, height)
+    local strip = isVertical and ui.column or ui.row
+    table.insert(stackChildren, strip({
+      key = "indicators", width = width, height = height, gap = gap,
+      align = "center", justify = "center",
+      translateX = x - (tileWidth - width) / 2,
+      translateY = y - (iconTop + geometry.iconHeight),
+    }, indicatorChildren))
   end
-
   local iconStack = ui.column({
-    width = ts,
-    height = geometry.tileHeight,
-    gap = stackGap,
-    align = "center",
-    justify = "start",
+    width = tileWidth, height = tileHeight, gap = 0,
+    align = "center", justify = "start",
   }, stackChildren)
 
   local rowChildren = { iconStack }
@@ -445,7 +462,7 @@ local function makeTile(tile, showTitles, titleWidth)
     end
     table.insert(rowChildren, ui.row({
       width = titleWidth,
-      height = geometry.tileHeight,
+      height = tileHeight,
       align = "center",
       justify = "start",
     }, {
@@ -489,8 +506,8 @@ local function makeTile(tile, showTitles, titleWidth)
   -- so the reconciler clears it on leave.
   local isHovered = hovered == key
   local props = appearance.hover(C, {
-    width = showTitles and ts + geometry.titleGap + titleWidth or ts,
-    height = geometry.tileHeight, hovered = isHovered, tile = tile, vertical = isVertical,
+    width = fullWidth,
+    height = tileHeight, hovered = isHovered, tile = tile, vertical = isVertical,
   })
   local behavior = {
     key = key,
@@ -893,7 +910,7 @@ local function render()
   barWidget.setVisible(true)
 
   local model = buildRenderModel()
-  local isVertical = barWidget.isVertical()
+  local isVertical = panelVertical()
   local grouped = C.groupByWorkspace and #model.workspaces > 0
 
   if grouped then
