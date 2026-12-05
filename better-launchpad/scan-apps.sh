@@ -210,13 +210,13 @@ function desktop_matches(only, not_list,   m, desktops, parts, i, j, found, hidd
 # Keep lang_COUNTRY@modifier so Name[zh_CN] and Name[sr@latin] both match.
 function normalize_desktop_locale(raw,   base, mod, at, n, parts, lang, region, i) {
   raw = tolower(raw)
-  sub(/\..*$/, "", raw)
   mod = ""
   at = index(raw, "@")
   if (at > 0) {
     mod = substr(raw, at + 1)
     raw = substr(raw, 1, at - 1)
   }
+  sub(/\..*$/, "", raw)
   gsub(/-/, "_", raw)
   n = split(raw, parts, "_")
   if (n < 1 || parts[1] == "") return ""

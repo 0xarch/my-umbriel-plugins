@@ -1,6 +1,8 @@
 --!nonstrict
 local snapshot = { shown = false, ready = false, caps = false, mods = {}, pending = 0 }
 local starting = false
+local streamGeneration = 0
+local STREAM_END = "__screen_keyboard_stream_end__"
 local queue = {}
 local running = false
 local socketPath = nil
@@ -129,11 +131,16 @@ local function start()
   socketPath = data .. "/keyboard.sock"
   helperPath = dir .. "/input.py"
   starting = true
+  streamGeneration = streamGeneration + 1
+  local generation = streamGeneration
   snapshot.error = nil
   publish()
-  local accepted = noctalia.runStream("exec python3 -u -B " .. shellQuote(helperPath)
-    .. " serve " .. shellQuote(socketPath), function(line)
-    local value = noctalia.json.decode(line)
+  -- runStream has no exit callback. A shell sentinel also covers an absent
+  -- interpreter or a helper killed before its Python finally block runs.
+  local accepted = noctalia.runStream("python3 -u -B " .. shellQuote(helperPath)
+    .. " serve " .. shellQuote(socketPath) .. "; printf '\\n" .. STREAM_END .. "\\n'", function(line)
+    if generation ~= streamGeneration then return end
+    local value = line == STREAM_END and { event = "stopped" } or noctalia.json.decode(line)
     if type(value) ~= "table" then return end
     if value.event == "ready" then
       starting = false

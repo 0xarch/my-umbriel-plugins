@@ -86,11 +86,26 @@ end
 --
 --   match|batch <key...>  print "key<TAB>id<TAB>path<TAB>name" per match
 --   launch <key>          resolve, then start the entry (gio launch, gtk-launch)
+--   launch-resolved <path> <id>  start a cached entry without scanning
 local RESOLVER_SCRIPT = [[
 set -u
 mode=${1:-match}
 shift || true
 [ $# -gt 0 ] || exit 1
+
+# Launch a previously resolved entry without scanning the application tree again.
+if [ "$mode" = launch-resolved ]; then
+  [ "$#" -eq 2 ] && [ -f "$1" ] || exit 4
+  if command -v gio >/dev/null 2>&1; then
+    gio launch "$1" </dev/null >/dev/null 2>&1
+    exit $?
+  fi
+  if command -v gtk-launch >/dev/null 2>&1; then
+    gtk-launch "$2" </dev/null >/dev/null 2>&1
+    exit $?
+  fi
+  exit 4
+fi
 
 dirs=()
 add_dir() {
@@ -118,12 +133,15 @@ add_dir /var/lib/flatpak/exports/share
 add_dir /var/lib/snapd/desktop
 
 files=()
+appdirs=()
 declare -A seen_ids=()
 for d in "${dirs[@]}"; do
   appdir="$d/applications"
   [ -d "$appdir" ] || continue
+  appdirs+=("$appdir/")
   while IFS= read -r -d '' f; do
-    stem=${f##*/}
+    stem=${f#"$appdir/"}
+    stem=${stem//\//-}
     stem=${stem%.desktop}
     [ -n "${seen_ids[$stem]:-}" ] && continue
     seen_ids[$stem]=1
@@ -154,7 +172,8 @@ done
 result=""
 if [ ${#keys[@]} -gt 0 ] && [ ${#files[@]} -gt 0 ]; then
   tsvin=$(printf '%s\n' "${keys[@]}")
-  result=$(TSV_KEYS="$tsvin" XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-}" awk '
+  app_roots=$(printf '%s\n' "${appdirs[@]}")
+  result=$(APP_ROOTS="$app_roots" TSV_KEYS="$tsvin" XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-}" awk '
 function is_true(v) { v = tolower(v); return v == "true" || v == "1" }
 
 function decode(v,   out, i, c, n) {
@@ -198,10 +217,17 @@ function desktop_visible(only, notl,   m, parts, i, j, found) {
 
 function ident(v) { v = tolower(v); gsub(/[._[:space:]-]/, "", v); return v }
 
-function commit(   id, nm) {
+function commit(   id, nm, roots, count, i) {
   if (curfile == "") return
   id = curfile
-  sub(/^.*\//, "", id)
+  count = split(ENVIRON["APP_ROOTS"], roots, "\n")
+  for (i = 1; i <= count; i++) {
+    if (roots[i] != "" && index(id, roots[i]) == 1) {
+      id = substr(id, length(roots[i]) + 1)
+      break
+    }
+  }
+  gsub(/\//, "-", id)
   sub(/\.desktop$/, "", id)
   if (tolower(t_type) != "application") return
   nm = decode(t_name)
@@ -376,6 +402,7 @@ local appInfo = {}
 local appMissing = {}
 -- lowercased key -> true while a batch is in flight
 local resolving = {}
+local resolutionWaiters = {}
 -- forward declarations: resolution publishes, publishing starts resolution
 local publish = nil
 local resolvePending = nil
@@ -414,7 +441,13 @@ local function runResolver(mode, keys, onDone)
   for _, key in ipairs(keys) do
     table.insert(argv, key)
   end
-  return noctalia.runAsync(argv, onDone, 15000)
+  local accepted = noctalia.runAsync(argv, onDone, 15000)
+  if not accepted then
+    -- The host does not invoke the callback when process creation is rejected.
+    -- Complete the lookup so in-flight keys and waiting actions are released.
+    onDone({ exitCode = -1, stdout = "" })
+  end
+  return accepted
 end
 
 -- Remember every answer, including "no entry", so a window app_id is resolved
@@ -429,6 +462,14 @@ local function storeResolution(keys, result)
       appMissing[lowered] = nil
     else
       appMissing[lowered] = true
+    end
+  end
+  for _, key in ipairs(keys) do
+    local lowered = string.lower(key)
+    local waiters = resolutionWaiters[lowered]
+    resolutionWaiters[lowered] = nil
+    for _, callback in ipairs(waiters or {}) do
+      callback(found[lowered])
     end
   end
   return found
@@ -448,14 +489,18 @@ local function withDesktopInfo(key, onDone)
     onDone(nil)
     return
   end
+  resolutionWaiters[lowered] = resolutionWaiters[lowered] or {}
+  table.insert(resolutionWaiters[lowered], onDone)
+  if resolving[lowered] then
+    return
+  end
   resolving[lowered] = true
   runResolver("batch", { key }, function(result)
     resolving[lowered] = nil
-    local found = storeResolution({ key }, result)
+    storeResolution({ key }, result)
     if publish ~= nil then
       publish()
     end
-    onDone(found[lowered])
   end)
 end
 
@@ -646,7 +691,7 @@ local function launchApp(appId)
       noctalia.notifyError(noctalia.tr("notify.launch_failed", { app = appDisplayName(appId) }))
       return
     end
-    runResolver("launch", { appId }, function(result)
+    runResolver("launch-resolved", { info.path, info.id }, function(result)
       if result == nil or result.exitCode ~= 0 then
         noctalia.notifyError(noctalia.tr("notify.launch_failed", { app = appDisplayName(appId) }))
       end

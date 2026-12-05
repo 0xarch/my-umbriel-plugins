@@ -5,7 +5,7 @@
 [[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.10"
+version = "0.6.11"
 author = "io.soloev"
 license = "MIT"
 icon = "rocket"
@@ -17,7 +17,7 @@ dependencies = []
 [[plugin]]
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.5"
+version = "0.5.6"
 author = "io.soloev"
 license = "MIT"
 icon = "layout-bottombar"
@@ -53,7 +53,7 @@ dependencies = ["python3", "umbriel"]
 [[plugin]]
 id = "io.soloev/screen-keyboard"
 name = "Screen Keyboard"
-version = "0.4.0"
+version = "0.4.1"
 author = "io.soloev"
 license = "MIT"
 icon = "keyboard"
@@ -65,7 +65,7 @@ dependencies = ["python3"]
 [[plugin]]
 id = "io.soloev/flatpak-bg-umbriel"
 name = "Flatpak Background Apps (Umbriel)"
-version = "0.1.0"
+version = "0.1.1"
 author = "io.soloev (ported from Naijnus)"
 license = "MIT"
 icon = "box-multiple"

@@ -145,7 +145,7 @@ local function retryDue(misses, id, now)
   return last == nil or now - last >= MISS_RETRY_MS
 end
 
-local function appMeta(id)
+local function appMeta(id, resolveIcon)
   local now = noctalia.nowMs()
   local entry = entryCache[id]
   if not entry and retryDue(entryMiss, id, now) then
@@ -167,7 +167,7 @@ local function appMeta(id)
   local icon = iconCache[id]
   if not icon then
     icon = ""
-    if retryDue(iconMiss, id, now) then
+    if resolveIcon ~= false and retryDue(iconMiss, id, now) then
       icon = noctalia.appIconPath(id, ICON_SIZE) or ""
       if icon ~= "" then iconCache[id] = icon else iconMiss[id] = now end
     end
@@ -314,7 +314,9 @@ local function windowKeys(running)
   end
   for id in pairs(running) do
     add(id:match("[^.]+$"), id)
-    add(appMeta(id).wmClass, id)
+    -- Window matching only needs desktop metadata. Theme resolution can be
+    -- expensive and is reserved for apps that actually appear in the panel.
+    add(appMeta(id, false).wmClass, id)
   end
   -- Full ids last so they win over a short name shared with another app
   for id in pairs(running) do add(id, id) end

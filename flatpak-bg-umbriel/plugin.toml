@@ -6,7 +6,7 @@
 
 id = "io.soloev/flatpak-bg-umbriel"
 name = "Flatpak Background Apps (Umbriel)"
-version = "0.1.0"
+version = "0.1.1"
 plugin_api = 46
 author = "io.soloev (ported from Naijnus)"
 license = "MIT"

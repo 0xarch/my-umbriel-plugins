@@ -1168,19 +1168,28 @@ local function startAppScan()
   local dir = noctalia.pluginDir() or "."
   local started = noctalia.runAsync({ "bash", dir .. "/scan-apps.sh" }, function(result)
     appScan = nil
-    local list = {}
+    local list = nil
     if type(result) == "table" and result.exitCode == 0 and type(result.stdout) == "string" then
       local ok, decoded = pcall(noctalia.json.decode, result.stdout)
       if ok and type(decoded) == "table" then
         list = decoded
       end
     end
-    finishAppScan(list)
+    -- A timeout or malformed helper output is not an empty application
+    -- catalog. Keep the last successful snapshot and throttle failed attempts
+    -- too, so reopening the panel does not repeatedly spawn a failing helper.
+    if list ~= nil then
+      finishAppScan(list)
+    else
+      appsAt = os.time()
+      apps = apps or {}
+    end
   end, 15000)
 
   if not started then
     appScan = nil
-    finishAppScan({})
+    appsAt = os.time()
+    apps = apps or {}
   end
 end
 
@@ -4194,10 +4203,17 @@ function onFrameTick(deltaMs)
       local started = os.clock()
       local resolved = 0
       while #iconQueue > 0 and resolved < ICONS_PER_TICK do
-        -- Peek, resolve, then drop: if the lookup blows the callback budget the
-        -- unwound frame never runs the removal, so the head job is retried on
-        -- the next tick (the host's icon cache answers the repeat quickly).
+        -- Count before entering the host: a budget error unwinds this frame
+        -- before removal. Retry once, then discard the poisoned head on a
+        -- quiet frame so it cannot trigger three consecutive host timeouts.
         local job = iconQueue[1]
+        if (job.attempts or 0) >= 2 then
+          table.remove(iconQueue, 1)
+          iconCache[job.key] = false
+          flags.icons = true
+          break
+        end
+        job.attempts = (job.attempts or 0) + 1
         local path = noctalia.appIconPath(job.name, job.size)
         table.remove(iconQueue, 1)
         if type(path) == "string" and path ~= "" then
