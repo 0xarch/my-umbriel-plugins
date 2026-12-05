@@ -152,6 +152,11 @@
     "workspace_group_inactive_border_color": {
       "description": "非活动工作区分组的边框颜色。",
       "label": "非活动分组边框颜色"
+    },
+    "appearance_profile": {
+      "label": "外观",
+      "description": "任务栏外观方案。",
+      "default": "默认"
     }
   },
   "tooltip": {

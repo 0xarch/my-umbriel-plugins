@@ -152,6 +152,11 @@
     "workspace_group_inactive_border_color": {
       "description": "Border color of inactive workspace capsules.",
       "label": "Inactive group border color"
+    },
+    "appearance_profile": {
+      "label": "Appearance",
+      "description": "Taskbar appearance profile.",
+      "default": "Default"
     }
   },
   "tooltip": {

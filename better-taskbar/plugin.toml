@@ -7,11 +7,11 @@
 
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.6"
-plugin_api = 46
+version = "0.5.7"
+plugin_api = 54
 author = "io.soloev"
 license = "MIT"
-dependencies = ["umbriel"]
+dependencies = ["umbriel", "python3", "python-gobject", "io.soloev/desktop-entries"]
 tags = ["umbriel", "bar", "panel", "utility"]
 icon = "layout-bottombar"
 description = "Pinned and running windows on the bar, with workspace groups and a window menu."
@@ -31,6 +31,14 @@ hover_highlight = false
 
   [widget.actions]
   middle = "none"
+
+  [[widget.setting]]
+  key = "appearance_profile"
+  type = "select"
+  label_key = "settings.appearance_profile.label"
+  description_key = "settings.appearance_profile.description"
+  default = "default"
+  options = [{ value = "default", label_key = "settings.appearance_profile.default" }]
 
   [[widget.setting]]
   key = "show_all_outputs"

@@ -205,8 +205,6 @@ local categories = {}
 local catFilter = "all"
 local config = nil
 local apps = nil
-local appsAt = 0
-local appScan = nil
 local appCategories = nil
 local emojiState = { list = nil, at = 0 }
 local wallpapers = nil
@@ -1153,13 +1151,9 @@ end
 
 -- ── application discovery ───────────────────────────────────────────────────
 
--- Desktop files are parsed by a helper process: a large entry can take longer
--- than the 25 ms callback budget when parsed in Luau.
-local APP_SCAN_INTERVAL = 30
-
+-- Desktop discovery belongs to the shared headless service.
 local function finishAppScan(list)
   apps = list
-  appsAt = os.time()
   appCategories = nil
   syncOrder()
   resolvePinned()
@@ -1169,58 +1163,18 @@ local function finishAppScan(list)
   end
 end
 
-local function startAppScan()
-  if appScan then
+local function consumeApplications(snapshot)
+  if type(snapshot) ~= "table" or snapshot.ready ~= true or type(snapshot.entries) ~= "table" then
     return
   end
-  appScan = true
-
-  local dir = noctalia.pluginDir() or "."
-  local started = noctalia.runAsync({ "bash", dir .. "/scan-apps.sh" }, function(result)
-    appScan = nil
-    local list = nil
-    if type(result) == "table" and result.exitCode == 0 and type(result.stdout) == "string" then
-      -- Keep configured-pin changes eligible for reconciliation even when
-      -- desktop files are unchanged.
-      local pins = noctalia.json.encode(config ~= nil and config.pinned or {})
-      -- The helper emits a stable catalog for unchanged desktop entries. Avoid
-      -- decoding it and rebuilding an already populated grid after reopening.
-      if result.stdout == flags.appScanOutput and pins == flags.appScanPins then
-        appsAt = os.time()
-        return
-      end
-      local ok, decoded = pcall(noctalia.json.decode, result.stdout)
-      if ok and type(decoded) == "table" then
-        list = decoded
-        flags.appScanOutput = result.stdout
-        flags.appScanPins = pins
-      end
-    end
-    -- A timeout or malformed helper output is not an empty application
-    -- catalog. Keep the last successful snapshot and throttle failed attempts
-    -- too, so reopening the panel does not repeatedly spawn a failing helper.
-    if list ~= nil then
-      finishAppScan(list)
-    else
-      appsAt = os.time()
-      apps = apps or {}
-    end
-  end, 15000)
-
-  if not started then
-    appScan = nil
-    appsAt = os.time()
-    apps = apps or {}
+  if flags.catalogRevision == snapshot.revision then
+    return
   end
+  flags.catalogRevision = snapshot.revision
+  finishAppScan(snapshot.entries)
 end
 
-local function getApplications(force)
-  local now = os.time()
-  if apps == nil or force or now - appsAt > APP_SCAN_INTERVAL then
-    startAppScan()
-  end
-  return apps or {}
-end
+noctalia.state.watch("desktop-entries.state", consumeApplications)
 
 local function primaryCategory(categoriesString)
   if type(categoriesString) ~= "string" or categoriesString == "" then
@@ -4294,7 +4248,8 @@ function onOpen(context)
   loadUsage()
   loadIconCache()
   loadOrder()
-  getApplications(false)
+  consumeApplications(noctalia.state.get("desktop-entries.state"))
+  syncOrder()
   resolvePinned()
   mode = "normal"
   editState.expanded = {}

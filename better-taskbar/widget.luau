@@ -11,6 +11,7 @@ local STATE_KEY = "better-taskbar.state"
 local REQUEST_KEY = "better-taskbar.request"
 local MENU_KEY = "better-taskbar.menu"
 local PANEL_ID = "io.soloev/better-taskbar:menu"
+local appearances = require("./appearance.luau")
 
 local snapshot = noctalia.state.get(STATE_KEY)
 local hovered = nil
@@ -21,6 +22,7 @@ local cycleCursor = {}
 local appIndex = {}
 
 local C = {}
+local appearance, geometry
 
 local function readConfig()
   local function bool(key, fallback)
@@ -53,6 +55,7 @@ local function readConfig()
   end
 
   C = {
+    appearanceProfile = text("appearance_profile", "default"),
     showAllOutputs = bool("show_all_outputs", false),
     onlyActiveWorkspace = bool("only_active_workspace", false),
     showRunning = bool("show_running", true),
@@ -86,19 +89,25 @@ local function readConfig()
     urgentColor = text("urgent_color", "error"),
     configuredPins = list("pinned"),
   }
+  C.radiusScale = math.max(0, math.min(2, tonumber(noctalia.getSetting("shell.corner_radius_scale")) or 1))
+  C.uiScale = math.max(0.1, tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1)
+  C.buttonBorder = noctalia.getSetting("shell.button_borders") ~= false and 1 / C.uiScale or 0
+  C.cardBorder = noctalia.getSetting("shell.card_borders") ~= false and 1 / C.uiScale or 0
+  appearance = appearances.resolve(C.appearanceProfile)
+  geometry = appearance.geometry(C)
 end
 
 local function iconSize()
-  return 16 * C.iconScale
+  return math.max(geometry.iconWidth, geometry.iconHeight)
 end
 
 local function dotSize()
-  return math.max(4, math.floor(16 * 0.32 + 0.5))
+  return geometry.indicatorHeight
 end
 
--- Tile diameter: icon + 4px padding (2px each side), leaving gap from bar edge.
+-- Profiles declare the hit-target width separately from the icon dimensions.
 local function tileSize()
-  return math.ceil(iconSize() + 4)
+  return geometry.tileWidth
 end
 
 -- Indicator placement: target = vertical center of the dot row inside the
@@ -108,13 +117,13 @@ end
 -- the column gets an explicit height and start-justification - no reliance
 -- on the flex centering of overflowing content.
 local function indicatorLayout(ts)
-  local p = C.indicatorPosition
+  local p = geometry.indicatorPosition
   if type(p) ~= "number" then
     p = 1.0
   end
   p = math.max(-1.25, math.min(1.25, p))
   local target = ts / 2 + p * (ts / 2 - dotSize() / 2 - 1)
-  local gap = target - dotSize() / 2 - ts / 2 - iconSize() / 2
+  local gap = target - dotSize() / 2 - ts / 2 - geometry.iconHeight / 2
   return ts - target + dotSize() / 2, gap
 end
 
@@ -317,13 +326,11 @@ local function switchWorkspace(workspace)
   })
 end
 
-local function makeDot(fill, size)
-  return ui.box({
-    width = size,
-    height = size,
-    radius = size / 2,
-    fill = fill,
-  })
+local function makeDot(fill, window)
+  return ui.box(appearance.indicator(C, {
+    width = geometry.indicatorWidth, height = geometry.indicatorHeight,
+    fill = fill, window = window, vertical = barWidget.isVertical(),
+  }))
 end
 
 -- Apply an opacity to a UiColor: palette roles take the "role/alpha" form,
@@ -361,16 +368,21 @@ local function makeTile(tile, showTitles, titleWidth)
   if path ~= nil then
     table.insert(children, ui.image({
       path = path,
-      width = iconSize(),
-      height = iconSize(),
+      width = geometry.iconWidth,
+      height = geometry.iconHeight,
       fit = "contain",
     }))
   else
-    table.insert(children, ui.glyph({
+    local fallback = ui.glyph({
       name = "app-window",
-      size = iconSize(),
+      size = math.min(geometry.iconWidth, geometry.iconHeight),
       color = "on_surface",
-    }))
+    })
+    if geometry.iconWidth ~= geometry.iconHeight then
+      fallback = ui.row({ width = geometry.iconWidth, height = geometry.iconHeight,
+        align = "center", justify = "center" }, { fallback })
+    end
+    table.insert(children, fallback)
   end
 
   -- Indicator dots: one per window. The focused window's dot uses the active
@@ -382,15 +394,15 @@ local function makeTile(tile, showTitles, titleWidth)
     if tile.windows[1].active == true and C.showActiveIndicator then
       fill = C.activeIndicatorColor
     end
-    table.insert(indicatorChildren, makeDot(fill, dotSize()))
+    table.insert(indicatorChildren, makeDot(fill, tile.windows[1]))
   elseif winCount > 1 then
-    local limit = math.min(winCount, 4)
+    local limit = math.min(winCount, geometry.indicatorLimit)
     for i = 1, limit do
       local fill = withAlpha(C.windowIndicatorColor, C.windowIndicatorOpacity)
       if tile.windows[i].active == true and C.showActiveIndicator then
         fill = C.activeIndicatorColor
       end
-      table.insert(indicatorChildren, makeDot(fill, dotSize()))
+      table.insert(indicatorChildren, makeDot(fill, tile.windows[i]))
     end
     if winCount > limit then
       table.insert(indicatorChildren, ui.label({
@@ -404,9 +416,9 @@ local function makeTile(tile, showTitles, titleWidth)
   -- Stack: explicit tile-height column, start-justified. The top spacer and
   -- gap are solved so the icon is exactly centered while the dot row lands
   -- on the configured position; dots may visually overflow the tile edge.
-  local stackSpacer, stackGap = (ts - iconSize()) / 2, 0
+  local stackSpacer, stackGap = (geometry.tileHeight - geometry.iconHeight) / 2, 0
   if #indicatorChildren > 0 then
-    stackSpacer, stackGap = indicatorLayout(ts)
+    stackSpacer, stackGap = indicatorLayout(geometry.tileHeight)
   end
 
   local stackChildren = {
@@ -414,12 +426,12 @@ local function makeTile(tile, showTitles, titleWidth)
     children[1],
   }
   if #indicatorChildren > 0 then
-    table.insert(stackChildren, ui.row({ gap = 1, align = "center" }, indicatorChildren))
+    table.insert(stackChildren, ui.row({ gap = geometry.indicatorGap, align = "center" }, indicatorChildren))
   end
 
   local iconStack = ui.column({
     width = ts,
-    height = ts,
+    height = geometry.tileHeight,
     gap = stackGap,
     align = "center",
     justify = "start",
@@ -433,7 +445,7 @@ local function makeTile(tile, showTitles, titleWidth)
     end
     table.insert(rowChildren, ui.row({
       width = titleWidth,
-      height = ts,
+      height = geometry.tileHeight,
       align = "center",
       justify = "start",
     }, {
@@ -476,23 +488,24 @@ local function makeTile(tile, showTitles, titleWidth)
   -- Always set fill (even transparent)
   -- so the reconciler clears it on leave.
   local isHovered = hovered == key
-
-  return ui.row({
+  local props = appearance.hover(C, {
+    width = showTitles and ts + geometry.titleGap + titleWidth or ts,
+    height = geometry.tileHeight, hovered = isHovered, tile = tile, vertical = isVertical,
+  })
+  local behavior = {
     key = key,
-    width = showTitles and ts + 6 + titleWidth or ts,
-    height = ts,
-    gap = showTitles and 6 or 0,
-    radius = ts / 2,
+    gap = showTitles and geometry.titleGap or 0,
     align = "center",
     justify = "center",
     opacity = opacity,
-    fill = isHovered and "on_surface/0.1" or "#00000000",
     onClick = function()
       activateTile(tile)
     end,
     onHover = "onTileHover",
     tooltip = tileTooltip(tile),
-  }, rowChildren)
+  }
+  for name, value in pairs(behavior) do props[name] = value end
+  return ui.row(props, rowChildren)
 end
 
 local function isWorkspaceHidden(workspace)
@@ -722,7 +735,8 @@ local function makeWorkspaceLabel(workspace, occupied)
     key = "ws:" .. tostring(workspace.id),
     paddingH = 5,
     paddingV = 1,
-    radius = 6,
+    radius = geometry.workspaceRadius,
+    border = "outline_variant", borderWidth = C.buttonBorder,
     align = "center",
     onClick = function()
       switchWorkspace(workspace)
@@ -755,7 +769,8 @@ local function makeWorkspaceContent(group)
       key = "wscount:" .. tostring(workspace.id),
       paddingH = 7,
       paddingV = 2,
-      radius = 6,
+      radius = geometry.workspaceRadius,
+      border = "outline_variant", borderWidth = C.buttonBorder,
       fill = "surface_container/0.35",
       onClick = function()
         switchWorkspace(workspace)
@@ -783,7 +798,7 @@ local function makeWorkspaceContent(group)
       if window.active == true and C.showActiveIndicator then
         fill = C.activeIndicatorColor
       end
-      table.insert(dots, makeDot(fill, dotSize()))
+      table.insert(dots, makeDot(fill, window))
     end
     if #windows > limit then
       table.insert(dots, ui.label({
@@ -797,7 +812,8 @@ local function makeWorkspaceContent(group)
       gap = 2,
       paddingH = 4,
       paddingV = 3,
-      radius = 6,
+      radius = geometry.workspaceRadius,
+      border = "outline_variant", borderWidth = C.buttonBorder,
       align = "center",
       onClick = function()
         switchWorkspace(workspace)
@@ -844,13 +860,13 @@ local function makeCapsule(group)
     key = "capsule:" .. tostring(workspace.id),
     gap = 3,
     padding = 2,
-    radius = 8,
+    radius = geometry.capsuleRadius,
     align = "center",
     fill = C.workspaceGroupCapsule and "surface_container/0.4" or nil,
     border = C.workspaceGroupCapsule
         and (isActive and C.workspaceGroupActiveBorderColor or C.workspaceGroupInactiveBorderColor)
       or nil,
-    borderWidth = C.workspaceGroupCapsule and 1 or 0,
+    borderWidth = C.workspaceGroupCapsule and C.cardBorder or 0,
     minHeight = iconSize(),
   }, children)
 end
@@ -896,7 +912,7 @@ local function render()
   if showTitles then
     local spacing = C.itemSpacing
     local budget = math.floor((C.taskbarMaxWidth - spacing * (#tiles - 1)) / #tiles)
-    titleWidth = math.min(C.windowTitleMaxWidth, math.max(0, budget - tileSize() - 6))
+    titleWidth = math.min(C.windowTitleMaxWidth, math.max(0, budget - tileSize() - geometry.titleGap))
     if titleWidth < 16 then
       showTitles = false
     end

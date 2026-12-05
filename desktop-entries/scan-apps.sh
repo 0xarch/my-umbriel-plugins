@@ -55,11 +55,12 @@ declare -A seen_ids=()
 for appdir in "${appdirs[@]}"; do
   [ -d "$appdir" ] || continue
   while IFS= read -r -d '' file; do
-    stem=${file##*/}
+    stem=${file#"${appdir%/}/"}
     stem=${stem%.desktop}
+    stem=${stem//\//-}
     [ -n "${seen_ids[$stem]:-}" ] && continue
     seen_ids[$stem]=1
-    files+=("$file")
+    files+=("desktop_id=$stem" "$file")
   done < <(find "$appdir" -name '*.desktop' \( -type f -o -type l \) -print0 2>/dev/null)
 done
 
@@ -341,9 +342,7 @@ function commit(   id, default_name, default_lower, name, name_lower, generic, g
   if (is_true(t_hidden) || is_true(t_nodisplay)) return
   if (!desktop_matches(t_only, t_not)) return
 
-  id = current
-  sub(/^.*\//, "", id)
-  sub(/\.desktop$/, "", id)
+  id = current_id
   default_lower = tolower(default_name)
   name = local_value("Name", default_name)
   name_lower = tolower(name)
@@ -396,6 +395,7 @@ BEGIN {
 FNR == 1 {
   commit()
   current = FILENAME
+  current_id = desktop_id
   group = ""
   act_current = ""
   local_count = 0

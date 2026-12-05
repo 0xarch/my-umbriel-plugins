@@ -6,11 +6,11 @@
 
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.12"
+version = "0.6.13"
 plugin_api = 46
 author = "io.soloev"
 license = "MIT"
-dependencies = []
+dependencies = ["python3", "python-gobject", "io.soloev/desktop-entries"]
 tags = ["launcher", "panel", "utility"]
 icon = "rocket"
 description = "A standalone launcher panel with apps, calculator, emoji, wallpapers, session actions, and windows."
@@ -41,3 +41,7 @@ capture_keys = [
   "Up", "Down", "Left", "Right", "Prior", "Next",
   "Ctrl+j", "Ctrl+k", "Ctrl+n", "Ctrl+p", "Ctrl+b", "Ctrl+f", "Ctrl+e",
 ]
+
+[[service]]
+id = "desktop-catalog"
+entry = "catalog-service.luau"

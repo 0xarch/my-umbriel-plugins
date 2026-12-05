@@ -5,26 +5,26 @@
 [[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.12"
+version = "0.6.13"
 author = "io.soloev"
 license = "MIT"
 icon = "rocket"
 description = "Built-in launcher's Simple layout as a standalone panel: apps, calculator, emoji, wallpapers, session, windows."
 plugin_api = 46
 tags = ["launcher", "panel", "utility"]
-dependencies = []
+dependencies = ["python3", "python-gobject", "io.soloev/desktop-entries"]
 
 [[plugin]]
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.6"
+version = "0.5.7"
 author = "io.soloev"
 license = "MIT"
 icon = "layout-bottombar"
 description = "Pinned and running windows on the bar, with workspace groups and a window menu."
-plugin_api = 46
+plugin_api = 54
 tags = ["umbriel", "bar", "panel", "utility"]
-dependencies = ["umbriel"]
+dependencies = ["umbriel", "python3", "python-gobject", "io.soloev/desktop-entries"]
 
 [[plugin]]
 id = "io.soloev/buttons"
@@ -73,3 +73,15 @@ description = "See and stop Flatpak apps running without a window, using Umbriel
 plugin_api = 46
 tags = ["umbriel", "bar", "panel", "service", "system", "utility"]
 dependencies = ["flatpak", "umbriel", "sh", "kill", "sleep"]
+
+[[plugin]]
+id = "io.soloev/desktop-entries"
+name = "Desktop Entries"
+version = "0.1.0"
+plugin_api = 46
+author = "io.soloev"
+license = "MIT"
+icon = "apps"
+description = "Shared D-Bus desktop-entry catalog for Better Launchpad and Better Taskbar."
+tags = ["service", "utility"]
+dependencies = ["python3", "python-gobject", "bash"]
