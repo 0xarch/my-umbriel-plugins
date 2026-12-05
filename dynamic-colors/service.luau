@@ -10,9 +10,26 @@ local failures = 0
 local retryAt = 0
 local applyRequested = false
 local sequence = 0
+local hookCount = 0
+local lastHookAt = nil
+local checkSource = "startup"
+local detectedBy = "none"
+local lastGenerationMs = nil
+local lastReloadMs = nil
+local phase = "idle"
 
 local function report(message)
   noctalia.log("dynamic-colors: " .. message)
+end
+
+local function status()
+  local age = lastHookAt and tostring(math.floor(noctalia.nowMs() - lastHookAt)) .. "ms" or "never"
+  local message = "version=0.1.2 phase=" .. phase .. " hooks=" .. tostring(hookCount)
+    .. " last_hook_age=" .. age .. " detected_by=" .. detectedBy
+    .. " generation_ms=" .. tostring(lastGenerationMs or "unknown")
+    .. " reload_ms=" .. tostring(lastReloadMs or "unknown")
+  report(message)
+  noctalia.notify("Dynamic Colors diagnostics", message)
 end
 
 local function configDirectory()
@@ -53,6 +70,7 @@ end
 
 local function failed(message)
   running = false
+  phase = "failed"
   failures = failures + 1
   retryAt = noctalia.nowMs() + 10000 * failures
   report(message .. " (attempt " .. tostring(failures) .. "/3)")
@@ -60,6 +78,9 @@ end
 
 local function launch(job)
   running = true
+  phase = "generating"
+  local started = noctalia.nowMs()
+  report("generation started; detected_by=" .. detectedBy .. " job=" .. tostring(sequence + 1))
   local directory = configDirectory() .. "/palettes"
   local ok, err = noctalia.mkdirAll(directory)
   if not ok then failed("cannot create palette directory: " .. tostring(err)); return end
@@ -72,11 +93,16 @@ local function launch(job)
     "python3", "-B", noctalia.pluginDir() .. "/generate.py",
     "--image", job.image, "--scheme", job.scheme, "--output", candidate,
   }, function(result)
+    lastGenerationMs = math.floor(noctalia.nowMs() - started)
+    report("generation finished; elapsed_ms=" .. tostring(lastGenerationMs)
+      .. " exit=" .. tostring(result.exitCode) .. " timings=" .. tostring(result.stdout))
     -- Poll again at completion: a wallpaper can change between regular checks.
     local current = snapshot()
     if not current or current.key ~= job.key then
       noctalia.removeFile(candidate)
       running = false
+      phase = "idle"
+      report("discarded stale generation")
       nextPoll = 0
       return
     end
@@ -97,6 +123,7 @@ local function launch(job)
       failures = 0
       running = false
       report("generated " .. NAME .. "; select it in custom palettes or send the apply event")
+      phase = "idle"
       if not existed then noctalia.notify("Dynamic Colors", "0xarch palette generated. Select it in custom palettes.") end
       return
     end
@@ -104,7 +131,12 @@ local function launch(job)
     if forceApply and not selected() then
       command = { "noctalia", "msg", "color-scheme-set", "custom", NAME }
     end
+    phase = "reloading"
+    local reloadStarted = noctalia.nowMs()
+    report("reload requested")
     local reloading = noctalia.runAsync(command, function(reload)
+      lastReloadMs = math.floor(noctalia.nowMs() - reloadStarted)
+      report("reload returned; elapsed_ms=" .. tostring(lastReloadMs))
       if reload.exitCode ~= 0 or reload.timedOut or not (reload.stdout or ""):match("^ok") then
         failed("cannot apply palette: " .. tostring(reload.stderr) .. " " .. tostring(reload.stdout))
         return
@@ -114,6 +146,7 @@ local function launch(job)
       failures = 0
       running = false
       report("applied " .. NAME)
+      phase = "idle"
     end, 10000)
     if not reloading then failed("cannot start theme reload") end
   end, 60000)
@@ -127,11 +160,17 @@ function update()
     local job = snapshot()
     local key = job and job.key or nil
     if key ~= observed then
+      detectedBy = checkSource
+      report("input changed; detected_by=" .. detectedBy .. " hooks=" .. tostring(hookCount))
       observed = key
       failures = 0
       retryAt = 0
       due = now + 300
     end
+    if checkSource == "hook" and key == completed then
+      report("hook check found unchanged selected wallpaper and scheme")
+    end
+    checkSource = "poll"
   end
   if running or not observed or now < due or now < retryAt or failures >= 3 then return end
   if completed == observed and not applyRequested then return end
@@ -140,13 +179,24 @@ function update()
 end
 
 function onIpc(event)
-  if event == "apply" then
+  if event == "status" then
+    status()
+    return
+  elseif event == "apply" then
     applyRequested = true
     completed = nil
   elseif event == "regenerate" then
     completed = nil
   elseif event ~= "wallpaper-changed" then
     return
+  end
+  if event == "wallpaper-changed" then
+    hookCount = hookCount + 1
+    lastHookAt = noctalia.nowMs()
+    checkSource = "hook"
+    report("hook received; count=" .. tostring(hookCount))
+  else
+    checkSource = event
   end
   -- Hook bursts are folded into a single generation by the normal tick.
   nextPoll = 0
@@ -157,6 +207,8 @@ end
 
 function onConfigChanged()
   nextPoll = 0
+  checkSource = "settings"
 end
 
 noctalia.setUpdateInterval(250)
+report("service started; version=0.1.2; waiting for wallpaper hooks")

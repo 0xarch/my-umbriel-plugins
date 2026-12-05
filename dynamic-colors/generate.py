@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -57,7 +58,7 @@ def merge_overrides(target, overrides, tokens):
       target[key] = color(value)
 
 
-def generate(image, scheme_path):
+def generate(image, scheme_path, timings=None):
   scheme = json.loads(scheme_path.read_text())
   if not isinstance(scheme, dict) or scheme.get("version") != 1:
     raise ValueError("scheme version must be 1")
@@ -68,10 +69,13 @@ def generate(image, scheme_path):
   if not isinstance(base, str) or base not in SCHEMES:
     raise ValueError(f"unknown base_scheme: {base!r}")
   # Absolute image paths cannot be interpreted as CLI flags. No shell expansion.
+  cli_started = time.perf_counter()
   result = subprocess.run(
     ["noctalia", "theme", str(image.resolve()), "--scheme", base, "--both"],
     capture_output=True, text=True, timeout=45, check=False,
   )
+  if timings is not None:
+    timings["noctalia_cli_ms"] = round((time.perf_counter() - cli_started) * 1000)
   if result.returncode:
     raise ValueError(f"Noctalia generation failed: {result.stderr.strip()}")
   tokens = json.loads(result.stdout)
@@ -91,12 +95,16 @@ def main():
   parser.add_argument("--scheme", required=True, type=Path)
   parser.add_argument("--output", required=True, type=Path)
   args = parser.parse_args()
+  started = time.perf_counter()
+  timings = {}
   try:
-    palette = generate(args.image, args.scheme)
+    palette = generate(args.image, args.scheme, timings)
     # The service owns the unique staging name and publishes only current results.
     with args.output.open("x") as out:
       json.dump(palette, out, indent=2)
       out.write("\n")
+    timings["helper_total_ms"] = round((time.perf_counter() - started) * 1000)
+    print(json.dumps(timings))
   except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
     print(f"dynamic-colors: {error}", file=sys.stderr)
     return 1
