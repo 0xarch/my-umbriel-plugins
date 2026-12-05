@@ -11,7 +11,7 @@ function default.geometry(config)
   local tile = math.ceil(icon + 4)
   return {
     iconWidth = icon, iconHeight = icon,
-    tileWidth = tile, tileHeight = tile, titleGap = 6,
+    tileWidth = math.max(tile, config.iconContainerWidth or 0), tileHeight = tile, titleGap = 6,
     indicatorWidth = 5, indicatorHeight = 5, indicatorGap = 1,
     indicatorLimit = 4, indicatorPosition = config.indicatorPosition,
     workspaceRadius = 6 * config.radiusScale,

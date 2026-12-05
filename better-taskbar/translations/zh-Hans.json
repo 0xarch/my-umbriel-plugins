@@ -161,17 +161,19 @@
       "windows10": "Windows 10",
       "windows11": "Windows 11"
     },
-    "panel_position": {
-      "label": "面板方向",
-      "description": "面板所在的屏幕边缘，指示器方向随此选项旋转。",
-      "bottom": "下",
-      "top": "上",
-      "left": "左",
-      "right": "右"
+    "bar_binding": {
+      "label": "所属栏",
+      "description": "自动识别所属栏。无法唯一判断时，点击任务栏的选择按钮，或手动填写栏名称。",
+      "auto": "自动判断",
+      "manual": "指定栏"
     },
-    "panel_thickness": {
-      "label": "面板厚度",
-      "description": "贴边指示器及矩形悬停背景的横向跨度，单位为控件单位。请与可见面板厚度匹配，并按栏缩放和胶囊内边距调整。"
+    "bar_name": {
+      "label": "栏名称",
+      "description": "[bar] 下的名称。方向、厚度、组件缩放及胶囊尺寸由此栏配置提供。"
+    },
+    "icon_container_width": {
+      "label": "图标容器宽度",
+      "description": "每个图标沿面板排列方向的宽度，单位为组件单位。0 跟随图标尺寸，容器至少容纳图标。"
     }
   },
   "tooltip": {
@@ -180,5 +182,20 @@
     "window": "窗口",
     "windows": "{count} 个窗口",
     "workspace_windows": "{count} 个窗口"
+  },
+  "binding": {
+    "choose": "选择所属栏",
+    "unresolved": "无法唯一识别此任务栏，请选择所属栏。"
+  },
+  "bar_picker": {
+    "title": "选择所属栏",
+    "description": "选择要绑定的栏及任务栏实例，方向和缩放跟随该栏。",
+    "shared_alias": "使用同一组件名称的实例共享选择。需要独立绑定时，请使用不同的组件名称。",
+    "empty": "没有找到已启用的任务栏实例。",
+    "stale": "所选实例已变化，请关闭并重新打开选择器。",
+    "failed": "无法保存所属栏选择。",
+    "cancel": "取消",
+    "apply": "应用",
+    "saving": "保存中…"
   }
 }

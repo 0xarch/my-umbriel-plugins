@@ -7,7 +7,7 @@
 
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.8"
+version = "0.5.9"
 plugin_api = 54
 author = "io.soloev"
 license = "MIT"
@@ -46,28 +46,33 @@ hover_highlight = false
   ]
 
   [[widget.setting]]
-  key = "panel_position"
+  key = "bar_binding"
   type = "select"
-  label_key = "settings.panel_position.label"
-  description_key = "settings.panel_position.description"
-  default = "bottom"
+  label_key = "settings.bar_binding.label"
+  description_key = "settings.bar_binding.description"
+  default = "auto"
   options = [
-    { value = "bottom", label_key = "settings.panel_position.bottom" },
-    { value = "top", label_key = "settings.panel_position.top" },
-    { value = "left", label_key = "settings.panel_position.left" },
-    { value = "right", label_key = "settings.panel_position.right" },
+    { value = "auto", label_key = "settings.bar_binding.auto" },
+    { value = "manual", label_key = "settings.bar_binding.manual" },
   ]
 
   [[widget.setting]]
-  key = "panel_thickness"
+  key = "bar_name"
+  type = "string"
+  label_key = "settings.bar_name.label"
+  description_key = "settings.bar_name.description"
+  default = ""
+  visible_when = { key = "bar_binding", values = ["manual"] }
+
+  [[widget.setting]]
+  key = "icon_container_width"
   type = "double"
-  label_key = "settings.panel_thickness.label"
-  description_key = "settings.panel_thickness.description"
-  default = 34
-  min = 1
-  max = 256
+  label_key = "settings.icon_container_width.label"
+  description_key = "settings.icon_container_width.description"
+  default = 0
+  min = 0
+  max = 512
   step = 1
-  visible_when = { key = "appearance_profile", values = ["kde", "windows10"] }
 
   [[widget.setting]]
   key = "show_all_outputs"
@@ -353,3 +358,13 @@ open_near_click = true
 [[service]]
 id = "service"
 entry = "service.luau"
+
+[[panel]]
+id = "bar-picker"
+entry = "bar-picker.luau"
+width = 360
+height = "content"
+max_height = 420
+placement = "attached"
+position = "auto"
+open_near_click = true

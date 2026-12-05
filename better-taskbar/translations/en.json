@@ -161,17 +161,19 @@
       "windows10": "Windows 10",
       "windows11": "Windows 11"
     },
-    "panel_position": {
-      "label": "Panel direction",
-      "description": "Screen edge containing this panel. Indicator directions rotate with this selection.",
-      "bottom": "Bottom",
-      "top": "Top",
-      "left": "Left",
-      "right": "Right"
+    "bar_binding": {
+      "label": "Bar binding",
+      "description": "Detect the hosting bar automatically. If detection is ambiguous, use the taskbar selection button or specify a bar name manually.",
+      "auto": "Automatic",
+      "manual": "Selected bar"
     },
-    "panel_thickness": {
-      "label": "Panel thickness",
-      "description": "Cross-axis span in widget units for edge indicators and rectangular hover backgrounds. Match the visible panel thickness; adjust for bar scaling and capsule padding."
+    "bar_name": {
+      "label": "Bar name",
+      "description": "Name under [bar]. The selected bar supplies direction, thickness, component scale and capsule geometry."
+    },
+    "icon_container_width": {
+      "label": "Icon container width",
+      "description": "Main-axis width per icon in component units. 0 follows the icon size; the container remains large enough for the icon."
     }
   },
   "tooltip": {
@@ -180,5 +182,20 @@
     "window": "Window",
     "windows": "{count} windows",
     "workspace_windows": "{count} windows"
+  },
+  "binding": {
+    "choose": "Choose bar",
+    "unresolved": "Could not uniquely identify this taskbar. Choose its hosting bar."
+  },
+  "bar_picker": {
+    "title": "Choose hosting bar",
+    "description": "Select the bar and taskbar instance to bind. Direction and scaling follow that bar.",
+    "shared_alias": "Instances using the same widget name share this choice. Use separate widget names for independent bindings.",
+    "empty": "No enabled taskbar instances found.",
+    "stale": "The selected instance changed. Close and reopen this picker.",
+    "failed": "Could not save the bar selection.",
+    "cancel": "Cancel",
+    "apply": "Apply",
+    "saving": "Saving…"
   }
 }

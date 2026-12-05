@@ -12,6 +12,7 @@ local REQUEST_KEY = "better-taskbar.request"
 local MENU_KEY = "better-taskbar.menu"
 local PANEL_ID = "io.soloev/better-taskbar:menu"
 local appearances = require("./appearance.luau")
+local barContexts = require("./bar-context.luau")
 
 local snapshot = noctalia.state.get(STATE_KEY)
 local hovered = nil
@@ -22,7 +23,8 @@ local cycleCursor = {}
 local appIndex = {}
 
 local C = {}
-local appearance, geometry
+local appearance, geometry, barContext
+local renderGrouped = false
 
 local function readConfig()
   local function bool(key, fallback)
@@ -56,8 +58,9 @@ local function readConfig()
 
   C = {
     appearanceProfile = text("appearance_profile", "default"),
-    panelPosition = text("panel_position", barWidget.isVertical() and "left" or "bottom"),
-    panelThickness = math.max(1, number("panel_thickness", 34)),
+    barBinding = text("bar_binding", "auto"),
+    barName = text("bar_name", ""),
+    iconContainerWidth = math.max(0, number("icon_container_width", 0)),
     showAllOutputs = bool("show_all_outputs", false),
     onlyActiveWorkspace = bool("only_active_workspace", false),
     showRunning = bool("show_running", true),
@@ -91,10 +94,20 @@ local function readConfig()
     urgentColor = text("urgent_color", "error"),
     configuredPins = list("pinned"),
   }
+  barContext = barContexts.resolve({
+    outputName = barWidget.outputName(),
+    barName = C.barBinding == "manual" and C.barName or "",
+  })
+  C.panelPosition = barContext.position
+  C.contentScale = barContext.contentScale
+  -- Host thickness is independent of component scale. Convert to the tree's
+  -- units before positioning anything against the available bar/capsule edge.
+  local cross = barContext.capsule.enabled and barContext.capsule.crossSize or barContext.thickness
+  C.panelThickness = cross / C.contentScale
   C.radiusScale = math.max(0, math.min(2, tonumber(noctalia.getSetting("shell.corner_radius_scale")) or 1))
   C.uiScale = math.max(0.1, tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1)
-  C.buttonBorder = noctalia.getSetting("shell.button_borders") ~= false and 1 / C.uiScale or 0
-  C.cardBorder = noctalia.getSetting("shell.card_borders") ~= false and 1 / C.uiScale or 0
+  C.buttonBorder = noctalia.getSetting("shell.button_borders") ~= false and 1 / C.contentScale or 0
+  C.cardBorder = noctalia.getSetting("shell.card_borders") ~= false and 1 / C.contentScale or 0
   appearance = appearances.resolve(C.appearanceProfile)
   geometry = appearance.geometry(C)
 end
@@ -122,12 +135,12 @@ local function indicatorCrossPosition(cross, thickness)
   local outward = (C.panelPosition == "top" or C.panelPosition == "left") and -1 or 1
   if geometry.indicatorEdge ~= nil then
     local sign = geometry.indicatorEdge == "inner" and -outward or outward
-    return sign < 0 and 0 or cross - thickness
+    return cross / 2 + sign * (C.panelThickness / 2 - thickness / 2) - thickness / 2
   end
   local p = math.max(-1.5, math.min(1.5, geometry.indicatorPosition or 1))
   -- An overflow-count label may make the strip taller than its marks. Keep
   -- the displacement based on the mark size, as in the original formula.
-  return cross / 2 + outward * p * (cross / 2 - geometry.indicatorHeight / 2 - 1) - thickness / 2
+  return cross / 2 + outward * p * (C.panelThickness / 2 - geometry.indicatorHeight / 2 - 1 / C.contentScale) - thickness / 2
 end
 
 local function lower(value)
@@ -363,10 +376,11 @@ local function makeTile(tile, showTitles, titleWidth)
   local key = tile.key
   local isVertical = panelVertical()
   local ts = tileSize()
-  local tileWidth, tileHeight = ts, geometry.tileHeight
+  local tileWidth = isVertical and geometry.tileHeight or ts
+  local tileHeight = isVertical and ts or geometry.tileHeight
   if geometry.edgeHover then
-    if isVertical then tileWidth = math.max(ts, C.panelThickness)
-    else tileHeight = math.max(tileHeight, C.panelThickness) end
+    local span = math.max(1, C.panelThickness - (renderGrouped and 4 or 0))
+    if isVertical then tileWidth = span else tileHeight = span end
   end
   local fullWidth = showTitles and tileWidth + geometry.titleGap + titleWidth or tileWidth
 
@@ -909,9 +923,29 @@ local function render()
   end
   barWidget.setVisible(true)
 
+  if not barContext.valid then
+    local candidates = barContexts.candidates(barWidget.outputName())
+    local names = {}
+    for _, candidate in ipairs(candidates) do
+      names[#names + 1] = candidate.barName .. " / " .. candidate.widgetName
+    end
+    barWidget.render(ui.row({ align = "center", gap = 4 }, {
+      ui.button({ glyph = "layout-bottombar", text = noctalia.tr("binding.choose"),
+        tooltip = noctalia.tr("binding.unresolved") .. " " .. table.concat(names, ", "),
+        onClick = function()
+          noctalia.state.set("better-taskbar.bar-candidates", {
+            candidates = candidates, reason = barContext.reason, outputName = barWidget.outputName(),
+          })
+          noctalia.togglePanel("io.soloev/better-taskbar:bar-picker")
+        end }),
+    }))
+    return
+  end
+
   local model = buildRenderModel()
   local isVertical = panelVertical()
   local grouped = C.groupByWorkspace and #model.workspaces > 0
+  renderGrouped = grouped
 
   if grouped then
     local capsules = {}
