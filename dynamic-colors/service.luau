@@ -26,7 +26,7 @@ end
 
 local function status()
   local age = lastHookAt and tostring(math.floor(noctalia.nowMs() - lastHookAt)) .. "ms" or "never"
-  local message = "version=0.2.0 phase=" .. phase .. " hooks=" .. tostring(hookCount)
+  local message = "version=0.3.0 phase=" .. phase .. " hooks=" .. tostring(hookCount)
     .. " last_hook_age=" .. age .. " detected_by=" .. detectedBy
     .. " generation_ms=" .. tostring(lastGenerationMs or "unknown")
     .. " reload_ms=" .. tostring(lastReloadMs or "unknown")
@@ -249,4 +249,4 @@ function onConfigChanged()
 end
 
 noctalia.setUpdateInterval(250)
-report("service started; version=0.2.0; waiting for wallpaper hooks")
+report("service started; version=0.3.0; waiting for wallpaper hooks")

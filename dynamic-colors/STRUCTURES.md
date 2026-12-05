@@ -11,13 +11,13 @@
 
 取色调用 `noctalia theme --scheme m3-tonal-spot --both`，版本 2 方案只使用结果中的 `source_color`，其余宿主生成颜色不参与派生。图片完整读取并解码后缩小为 112×112 RGB；插件不额外生成预压缩图片。
 
-`schemes/rainbow.py` 定义 M3 Rainbow 的六个 HCT 色板及对比度。共享的 `material.py` / `material.cpp` 工具提供 HCT、色调取样和 Material 动态颜色规则；`terminal.h` 提供 Noctalia 终端颜色派生。方案算法可以调用这些工具，也可以独立生成全部颜色。
+`schemes/rainbow.py` 定义标准对比度（contrast=0）的完整 Rainbow 配方：六个 HCT 色板、逐角色深浅色调、悬停色，以及终端颜色选择、可读性、正常色与亮色的区分。`ROLES` 表逐项列出每个角色的 `(色板名, 深色色调, 浅色色调)`。算法调用 `color_math.py` / `color_math.cpp` 完成 HCT、sRGB、CAM16-UCS 坐标运算；所有角色选择和派生规则由 Python 方案执行。
 
 宿主自定义配色格式保存 16 个基础角色和终端配色，其他角色由宿主展开。算法输出完整 token 用于映射和校验；最终界面受宿主固定配色格式约束，与直接使用内置 Rainbow 的部分派生角色可能有差异。
 
 ## 计算工具与依赖
 
-需要 Python 3 与 `g++`（C++20）。Material 工具从插件随附源码离线编译，构建产物缓存于 `$XDG_CACHE_HOME/noctalia/dynamic-colors/`，默认 `~/.cache/noctalia/dynamic-colors/`。缓存键包含全部 C++ 源码与头文件内容；首次生成或这些文件改变时构建，之后直接运行缓存工具。自定义 Python 算法文件的修改无需重编译工具。本机首次生成约 8.5 秒，其中构建和算法计算约 8.4 秒；常规生成耗时见诊断日志。
+需要 Python 3 与 `g++`（C++20）。颜色坐标运算工具从插件随附源码离线编译，构建产物缓存于 `$XDG_CACHE_HOME/noctalia/dynamic-colors/`，默认 `~/.cache/noctalia/dynamic-colors/`。缓存键包含全部 C++ 源码与头文件内容；首次生成或这些文件改变时构建，之后直接运行缓存工具。自定义 Python 算法文件的修改无需重编译工具。本机首次生成约 2.4 秒，其中构建和算法计算约 2.3 秒；常规生成耗时见诊断日志。
 
 `vendor/material_color_utilities/` 保留 Google Material Color Utilities 的 Apache-2.0 许可；`vendor/noctalia/` 与派生的角色、终端代码保留 Noctalia 的 MIT 许可。源码与许可证随插件发布，生成器不下载依赖。
 
@@ -135,26 +135,33 @@ rg 'dynamic-colors:' ~/.cache/noctalia/noctalia.log
 }
 ```
 
-算法实现 `generate(source_color, material)`，接收 `#RRGGBB` 主色及共享计算工具，返回 `{"dark": {...}, "light": {...}}` 两套 token。算法在生成器子进程中作为 Python 代码执行，报错或输出不完整时保留已发布配色。
+算法实现 `generate(source_color, colors)`，接收 `#RRGGBB` 主色及颜色坐标工具，返回 `{"dark": {...}, "light": {...}}` 两套 token。算法在生成器子进程中作为 Python 代码执行，报错或输出不完整时保留已发布配色。
 
-默认 Rainbow 的完整派生配方如下：主色板色度 48，辅色板 16，第三色板色相偏移 60°、色度 24，中性色板及变体色度为 0，错误色板色相 25°、色度 84，对比度为 0。
+默认 Rainbow 色板为：主色板色度 48，辅色板 16，第三色板色相偏移 60°、色度 24，中性色板及变体色度为 0，错误色板色相 25°、色度 84。每个颜色的色调直接在 `rainbow.py` 的 `ROLES` 中定义，例如：
 
 ```python
-def generate(source_color, material):
-  hue, _, _ = material.hct(source_color)
-  return material.scheme(source_color, {
-    "primary": (hue, 48),
-    "secondary": (hue, 16),
-    "tertiary": ((hue + 60) % 360, 24),
-    "neutral": (hue, 0),
-    "neutral_variant": (hue, 0),
-    "error": (25, 84),
-  }, variant="rainbow", contrast=0)
+ROLES = {
+  "primary": ("primary", 80, 40),
+  "on_primary": ("primary", 20, 100),
+  "primary_container": ("primary", 30, 90),
+  "on_primary_container": ("primary", 90, 30),
+  "surface": ("neutral", 6, 98),
+  "on_surface": ("neutral", 90, 10),
+  # 完整角色表见 rainbow.py；每个角色均由该表直接生成。
+}
 ```
 
-`material.hct(hex)` 返回 `(hue, chroma, tone)`；`material.tone(hue, chroma, tone)` 返回 `#RRGGBB`。`material.scheme(source, palettes, variant=..., contrast=...)` 接收六个色板的 `(hue, chroma)`，按共享的 Material 动态对比度规则生成完整深浅模式 token（含 hover 与终端配色）。`contrast` 范围为 -1～1；`variant` 接受 `monochrome`、`neutral`、`tonal-spot`、`vibrant`、`expressive`、`fidelity`、`content`、`rainbow`、`fruit-salad`，用于选择 Material 角色规则。它不代替算法文件对六个色板的定义。
+生成循环逐角色调用 `colors.tone(色板色相, 色板色度, 模式对应色调)`。修改表项即可改变该角色的生成规则。终端颜色同样在该算法文件内生成：从六个角色选择 ANSI 正常色，按背景选择亮色方向，使用 OKLCH 调整保证 4.5:1 对比度，通过 CAM16-UCS 距离避免颜色混淆，并生成终端前景、背景、光标和选区颜色。默认算法实现标准对比度 Rainbow，其他对比度或视觉风格通过编辑角色表与计算逻辑定义。
 
-算法可以改变色相、色度、对比度，调用 `tone` 自行指定角色，或使用其他计算库。返回结果至少包含以下基础角色：`primary`、`on_primary`、`secondary`、`on_secondary`、`tertiary`、`on_tertiary`、`error`、`on_error`、`surface`、`on_surface`、`surface_container`、`on_surface_variant`、`outline_variant`、`shadow`、`hover`、`on_hover`，以及 `terminal_foreground`、`terminal_background`、`terminal_cursor`、`terminal_cursor_text`、`terminal_selection_fg`、`terminal_selection_bg` 和 `terminal_normal_<ANSI 色名>` / `terminal_bright_<ANSI 色名>`。ANSI 色名为 black、red、green、yellow、blue、magenta、cyan、white。
+颜色坐标工具仅提供以下运算：
+
+- `colors.hct(hex)`：返回 `(hue, chroma, tone)`。
+- `colors.tone(hue, chroma, tone)`：返回 `#RRGGBB`。
+- `colors.cam(hex)`：返回 CAM16-UCS 的 `(J*, a*, b*)`，用于计算色差。
+
+工具通过一个持久子进程处理坐标请求并缓存结果。工具中没有角色名称、色板配方、深浅模式、终端规则或整套主题生成接口。方案可使用这些坐标运算，或自行实现颜色数学。
+
+算法返回结果至少包含以下基础角色：`primary`、`on_primary`、`secondary`、`on_secondary`、`tertiary`、`on_tertiary`、`error`、`on_error`、`surface`、`on_surface`、`surface_container`、`on_surface_variant`、`outline_variant`、`shadow`、`hover`、`on_hover`，以及 `terminal_foreground`、`terminal_background`、`terminal_cursor`、`terminal_cursor_text`、`terminal_selection_fg`、`terminal_selection_bg` 和 `terminal_normal_<ANSI 色名>` / `terminal_bright_<ANSI 色名>`。ANSI 色名为 black、red、green、yellow、blue、magenta、cyan、white。
 
 `overrides.dark` 和 `overrides.light` 对算法结果应用末端覆盖，接受基础角色与嵌套的 `terminal` 字段。颜色接受 `#RRGGBB` 或 `{{ colors.<角色>.<dark|light>.hex }}`。例如：
 
@@ -189,6 +196,6 @@ noctalia msg plugin io.soloev/dynamic-colors:service all regenerate
 2. 按上述步骤配置 hook，通过 `config-get` 确认有效值包含插件命令。
 3. 切换取色显示器的两张不同壁纸，确认配色随壁纸更新；快速连续切换时，最终配色对应最后一张。
 4. 切换深浅模式，确认界面和终端模板使用对应配色。
-5. 复制方案和算法，将 `rainbow.py` 中 primary 的色相改为 `(hue + 120) % 360`，或在 JSON 覆盖中将深色 `primary` 改为 `#ff0000`，开启轮询时确认检查间隔内更新；关闭轮询时发送 `regenerate` 后确认更新。输入非法颜色时确认保留已有配色。
+5. 复制方案和算法，将 `rainbow.py` 的 `ROLES["primary"]` 改为 `("primary", 70, 50)`，或在 JSON 覆盖中将深色 `primary` 改为 `#ff0000`，开启轮询时确认检查间隔内更新；关闭轮询时发送 `regenerate` 后确认更新。输入非法颜色时确认保留已有配色。
 6. 关闭轮询，确认等待超过检查间隔不会自行发现文件变化，壁纸 Hook 和 `regenerate` 仍可触发生成；重新开启后确认定时检查恢复。
 7. 选择其他内置主题，再换壁纸，确认主题选择被保留；发送 `apply` 后恢复 `generated`。

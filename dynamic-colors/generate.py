@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from material import Material
+from color_math import ColorMath
 
 
 ROLES = (
@@ -100,7 +100,8 @@ def generate(image, scheme_path, timings=None):
     sys.path.insert(0, str(algorithm_path.resolve().parent))
     try:
       spec.loader.exec_module(module)
-      tokens = module.generate(source_color, Material())
+      with ColorMath() as colors:
+        tokens = module.generate(source_color, colors)
     finally:
       sys.path.pop(0)
     if timings is not None:

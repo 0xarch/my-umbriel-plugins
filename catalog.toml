@@ -5,7 +5,7 @@
 [[plugin]]
 id = "io.soloev/dynamic-colors"
 name = "Dynamic Colors"
-version = "0.2.0"
+version = "0.3.0"
 plugin_api = 46
 author = "io.soloev"
 license = "MIT"
