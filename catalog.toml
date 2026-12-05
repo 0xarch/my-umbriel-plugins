@@ -17,7 +17,7 @@ dependencies = ["python3", "python-gobject", "io.soloev/desktop-entries"]
 [[plugin]]
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.10"
+version = "0.5.11"
 author = "io.soloev"
 license = "MIT"
 icon = "layout-bottombar"

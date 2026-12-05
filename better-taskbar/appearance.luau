@@ -24,9 +24,12 @@ end
 function default.hover(config, context)
   return {
     width = context.width, height = context.height,
-    radius = context.height / 2 * config.radiusScale,
+    radius = math.min(context.width, context.height) / 2 * config.radiusScale,
     fill = context.hovered and "on_surface/0.1" or "#00000000",
-    border = "outline_variant", borderWidth = config.buttonBorder,
+    -- The rounded outline can intersect an edge-positioned window mark and
+    -- appear as a second indicator as icon/container dimensions change.
+    -- Hover is a filled surface; window state is painted only by indicators.
+    borderWidth = 0,
   }
 end
 
@@ -62,6 +65,8 @@ local function edgeProfile(edge)
   function profile.hover(config, context)
     local props = default.hover(config, context)
     props.radius = 0
+    props.border = "outline_variant"
+    props.borderWidth = config.buttonBorder
     return props
   end
   function profile.indicator(_config, context)
