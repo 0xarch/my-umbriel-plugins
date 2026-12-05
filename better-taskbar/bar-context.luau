@@ -108,7 +108,7 @@ end
 -- exactly the same effective value. Host common settings (notably scale) are
 -- absent from getConfig and cannot disambiguate otherwise identical aliases.
 local DEFAULTS = {
-  appearance_profile = "default", bar_binding = "auto", bar_name = "", icon_container_width = 0,
+  appearance_profile = "default", bar_binding = "auto", bar_name = "", icon_container_width = 0, indicator_thickness = 3,
   show_all_outputs = false, only_active_workspace = false, show_running = true,
   icon_scale = 1, item_spacing = 4, pinned_opacity = 0.5, show_active_indicator = true,
   active_indicator_color = "primary", window_indicator_color = "on_surface_variant",

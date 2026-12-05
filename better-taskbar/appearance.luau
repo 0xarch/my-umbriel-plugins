@@ -51,7 +51,7 @@ local function edgeProfile(edge)
   function profile.geometry(config)
     local geometry = default.geometry(config)
     geometry.indicatorWidth = geometry.tileWidth
-    geometry.indicatorHeight = 3
+    geometry.indicatorHeight = math.max(0, math.min(6, config.indicatorThickness or 3))
     geometry.indicatorGap = 2
     geometry.indicatorLimit = math.huge
     geometry.indicatorEdge = edge
