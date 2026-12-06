@@ -81,7 +81,7 @@ M.profiles.windows10 = edgeProfile("outer")
 local windows11 = {}
 function windows11.geometry(config)
   local geometry = default.geometry(config)
-  local extent = math.ceil(16 * config.iconScale + 4) + 8
+  local extent = math.ceil(16 * config.iconScale + 4) + 6
   geometry.tileWidth = math.max(extent, config.iconContainerWidth or 0)
   geometry.tileHeight = extent
   geometry.indicatorWidth = 10
