@@ -3721,12 +3721,17 @@ end
 
 renderNormal = function()
   local header = ui.row({
+    key = "search-container",
     height = 46,
     gap = 8,
     paddingH = 12,
     align = "center",
     fill = "surface_container",
     radius = cornerRadius(12),
+    border = folderOpen == nil and "secondary" or "outline_variant",
+    borderWidth = folderOpen == nil
+      and 2 / math.max(0.1, tonumber(setting("accessibility.ui_scale", 1)) or 1)
+      or borderWidth("input"),
   }, {
     ui.glyph({ name = "search", size = 18, color = "on_surface_variant" }),
     ui.input({
@@ -3735,7 +3740,7 @@ renderNormal = function()
       placeholder = placeholder(),
       fontSize = 15,
       flexGrow = 1,
-      frameVisible = true,
+      frameVisible = false,
       focus = folderOpen == nil,
       onChange = "onQueryChanged",
       onSubmit = "onSubmit",
