@@ -81,11 +81,10 @@ M.profiles.windows10 = edgeProfile("outer")
 local windows11 = {}
 function windows11.geometry(config)
   local geometry = default.geometry(config)
-  -- Six logical pixels of additional hover padding on each side.
-  local extent = math.ceil(16 * config.iconScale + 4) + 12
+  local extent = math.ceil(16 * config.iconScale + 4) + 8
   geometry.tileWidth = math.max(extent, config.iconContainerWidth or 0)
   geometry.tileHeight = extent
-  geometry.indicatorWidth = 8
+  geometry.indicatorWidth = 10
   geometry.indicatorHeight = 3
   geometry.inactiveIndicatorWidth = 3
   geometry.inactiveIndicatorHeight = 3
