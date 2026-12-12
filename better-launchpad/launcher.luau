@@ -717,13 +717,10 @@ end
 
 -- The built-in launcher stores pins as ids; accept the same spellings here.
 local function findAppForPin(pin)
-  local wanted = pin:gsub("%.desktop$", "")
-  local wantedLower = wanted:lower()
+  local wanted = pin:lower():gsub("%.desktop$", "")
   for _, entry in ipairs(apps or {}) do
-    if entry.id == wanted or entry.id:lower() == wantedLower
-      or entry.path == pin
-      or (entry.startupWmClass ~= "" and (entry.startupWmClass == wanted or entry.startupWmClass:lower() == wantedLower)) then
-      return entry
+    for _, alias in ipairs(entry.aliases or {}) do
+      if alias == wanted then return entry end
     end
   end
   return nil
@@ -1152,7 +1149,12 @@ end
 -- ── application discovery ───────────────────────────────────────────────────
 
 -- Desktop discovery belongs to the shared headless service.
+local catalogIcons = {}
 local function finishAppScan(list)
+  catalogIcons = {}
+  for _, entry in ipairs(list) do
+    if type(entry.icon) == "string" then catalogIcons[entry.icon] = entry.iconPath end
+  end
   apps = list
   appCategories = nil
   syncOrder()
@@ -2383,7 +2385,7 @@ end
 -- small time budget, and a frame either looks icons up or rebuilds the tree.
 -- Resolved paths persist in the plugin data directory, so reopening the panel
 -- draws every icon immediately.
-local ICON_CACHE_VERSION = 1
+local ICON_CACHE_VERSION = 2
 local ICON_LOOKUP_BUDGET_MS = 10
 -- Swapping an image path makes the host rebuild that image control, so the
 -- resolved set is drawn in small groups to keep each frame light.
@@ -4192,7 +4194,7 @@ function onFrameTick(deltaMs)
           break
         end
         job.attempts = (job.attempts or 0) + 1
-        local path = noctalia.appIconPath(job.name, job.size)
+        local path = catalogIcons[job.name]
         table.remove(iconQueue, 1)
         if type(path) == "string" and path ~= "" then
           iconCache[job.key] = path

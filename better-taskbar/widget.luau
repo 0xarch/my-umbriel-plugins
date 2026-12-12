@@ -17,7 +17,6 @@ local barContexts = require("./bar-context.luau")
 local snapshot = noctalia.state.get(STATE_KEY)
 local hovered = nil
 local hoverTargets = {}
-local iconCache = {}
 local cycleCursor = {}
 -- lowercased window app id -> desktop entry published by the service
 local appIndex = {}
@@ -219,21 +218,8 @@ local function iconPath(appId)
   if type(appId) ~= "string" or appId == "" then
     return nil
   end
-  local key = appId .. "@" .. tostring(iconSize())
-  local cached = iconCache[key]
-  if cached ~= nil then
-    if cached == false then
-      return nil
-    end
-    return cached
-  end
-  local path = noctalia.appIconPath(appId, math.floor(iconSize() * 2))
-  if type(path) == "string" and path ~= "" then
-    iconCache[key] = path
-    return path
-  end
-  iconCache[key] = false
-  return nil
+  local info = appIndex[lower(appId)]
+  return type(info) == "table" and type(info.iconPath) == "string" and info.iconPath ~= "" and info.iconPath or nil
 end
 
 local function sendRequest(request)

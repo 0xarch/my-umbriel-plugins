@@ -19,6 +19,12 @@ MAX_BYTES = 16 * 1024 * 1024
 MAX_ENTRIES = 20000
 MAX_LINE = 32 * 1024
 connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+if len(sys.argv) == 3 and sys.argv[1] == "--resolve":
+    reply = connection.call_sync(NAME, PATH, NAME, "Resolve", GLib.Variant("(s)", (sys.argv[2],)),
+                                 GLib.VariantType.new("(s)"), Gio.DBusCallFlags.NONE, 5000, None)
+    print(reply.unpack()[0], flush=True)
+    sys.exit(0)
+
 last = None
 generation = 0
 sequence = 0
@@ -42,7 +48,7 @@ def publish(snapshot):
         if not isinstance(entry, dict):
             return
         if "--compact" in sys.argv[1:]:
-            entry = {key: entry.get(key, "") for key in ("id", "path", "name", "startupWmClass")}
+            entry = {key: entry.get(key, "") for key in ("id", "path", "name", "startupWmClass", "iconPath")}
         encoded = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
         size = len(encoded.encode("utf-8"))
         if size + len('{"event":"entries","entries":[]}') > MAX_LINE:

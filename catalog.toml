@@ -17,7 +17,7 @@ dependencies = ["python3", "g++"]
 [[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.15"
+version = "0.6.16"
 author = "io.soloev"
 license = "MIT"
 icon = "rocket"
@@ -29,7 +29,7 @@ dependencies = ["python3", "python-gobject", "io.soloev/desktop-entries"]
 [[plugin]]
 id = "io.soloev/better-taskbar"
 name = "Better Taskbar"
-version = "0.5.18"
+version = "0.5.19"
 author = "io.soloev"
 license = "MIT"
 icon = "layout-bottombar"
@@ -89,11 +89,11 @@ dependencies = ["flatpak", "umbriel", "sh", "kill", "sleep"]
 [[plugin]]
 id = "io.soloev/desktop-entries"
 name = "Desktop Entries"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 46
 author = "io.soloev"
 license = "MIT"
 icon = "apps"
 description = "Shared D-Bus desktop-entry catalog for Better Launchpad and Better Taskbar."
 tags = ["service", "utility"]
-dependencies = ["python3", "python-gobject", "bash"]
+dependencies = ["python3", "python-gobject", "gtk3", "bash"]

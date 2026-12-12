@@ -1,13 +1,13 @@
 id = "io.soloev/desktop-entries"
 name = "Desktop Entries"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 46
 author = "io.soloev"
 license = "MIT"
 icon = "apps"
 description = "Shared D-Bus desktop-entry catalog for Better Launchpad and Better Taskbar."
 tags = ["service", "utility"]
-dependencies = ["python3", "python-gobject", "bash"]
+dependencies = ["python3", "python-gobject", "gtk3", "bash"]
 
 [[service]]
 id = "catalog"

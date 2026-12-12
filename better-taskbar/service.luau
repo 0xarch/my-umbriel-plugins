@@ -46,100 +46,34 @@ local function savePins()
   end
 end
 
--- Desktop identities come from the shared scanner, never a per-app subprocess.
+-- Desktop identities and icon paths are resolved by the shared D-Bus owner.
 local catalogStreaming = false
 local MAX_PENDING_ACTIONS = 64
 local catalogRevision = nil
 local catalogReady = false
 local appInfo, appMissing = {}, {}
-local ranks, tails, tokenIndex, paths = {}, {}, {}, {}
 local pendingActions = {}
 local publish = nil
 local drainingActions = false
+local catalogGeneration = 0
+local resolving = false
+local requested = {}
 
 local function stripDesktopId(value)
   local id = string.lower(value)
   return string.sub(id, -8) == ".desktop" and string.sub(id, 1, -9) or id
 end
 
-local function normalized(value)
-  return string.gsub(string.lower(value), "[._%s%-]", "")
-end
-
-local function tail(value)
-  return string.match(string.lower(value), "([^./]+)$") or ""
-end
-
-local ignoredTokens = {
-  app = true, application = true, client = true, desktop = true, flatpak = true,
-  gui = true, launcher = true, linux = true, wrapped = true,
-}
-local function tokens(value)
-  local out = {}
-  for token in string.gmatch(string.lower(value), "[a-z0-9]+") do
-    if #token >= 4 and not ignoredTokens[token] then out[token] = true end
-  end
-  return out
-end
-
-local function addUnique(index, key, entry)
-  if key == "" then return end
-  local previous = index[key]
-  if previous == nil then
-    index[key] = entry
-  elseif previous ~= false and previous.id ~= entry.id then
-    index[key] = false
-  end
-end
-
 local function resolve(key)
   local lowered = string.lower(key)
   if appInfo[lowered] ~= nil then return appInfo[lowered] end
-  if appMissing[lowered] or not catalogReady then return nil end
-  local query = stripDesktopId(key)
-  local norm = normalized(query)
-  local info = paths[key]
-  if info == nil then
-    for rank = 6, 2, -1 do
-      local found = ranks[rank][(rank == 4 or rank == 3) and norm or query]
-      -- An ambiguous strongest match must not be replaced by a weaker guess.
-      if found ~= nil then info = found; break end
-    end
-  end
-  if info == nil then
-    local ending = tail(query)
-    if ending ~= query then info = tails[ending] or nil end
-  end
-  if info == nil or info == false then
-    -- Preserve refusal for equal-rank identities; token fallback only when no
-    -- identity matched at all. Ambiguous tails can still use token scoring.
-    if info == false then appMissing[lowered] = true; return nil end
-    local scores = {}
-    for token in pairs(tokens(query)) do
-      for id, entry in pairs(tokenIndex[token] or {}) do
-        local candidate = scores[id] or { entry = entry, score = 0 }
-        candidate.score = candidate.score + #token
-        scores[id] = candidate
-      end
-    end
-    local best = 0
-    for _, candidate in pairs(scores) do
-      if candidate.score > best then
-        info = candidate.entry
-        best = candidate.score
-      elseif candidate.score == best then
-        info = false
-      end
-    end
-  end
-  if info == nil or info == false then appMissing[lowered] = true; return nil end
-  appInfo[lowered] = info
-  return info
+  if catalogReady and not appMissing[lowered] then requested[key] = true; noctalia.setUpdateInterval(16) end
+  return nil
 end
 
 local function withDesktopInfo(key, onDone)
   if type(key) ~= "string" or key == "" then return end
-  if catalogReady then
+  if catalogReady and (resolve(key) ~= nil or appMissing[string.lower(key)]) then
     onDone(resolve(key))
   elseif #pendingActions < MAX_PENDING_ACTIONS then
     table.insert(pendingActions, { key = key, callback = onDone })
@@ -148,80 +82,67 @@ local function withDesktopInfo(key, onDone)
   end
 end
 
-local catalogBuild = nil
-local catalogInputReady = false
 local function drainPendingActions()
   if not catalogReady then return end
   drainingActions = true
   for _ = 1, math.min(8, #pendingActions) do
     local action = table.remove(pendingActions, 1)
-    action.callback(resolve(action.key))
+    local info = resolve(action.key)
+    if info ~= nil or appMissing[string.lower(action.key)] then action.callback(info)
+    else table.insert(pendingActions, action) end
   end
   drainingActions = false
-  noctalia.setUpdateInterval((catalogBuild ~= nil or #pendingActions > 0) and 16 or 3000)
-end
-
-local function indexCatalogChunk()
-  local build = catalogBuild
-  if build == nil then return end
-  local started = os.clock()
-  local count = 0
-  while build.cursor <= #build.entries and count < 128 do
-    local entry = build.entries[build.cursor]
-    build.cursor = build.cursor + 1
-    count = count + 1
-    if type(entry.id) == "string" and entry.id ~= "" and not build.seen[entry.id] then
-      build.seen[entry.id] = true
-      local id = stripDesktopId(entry.id)
-      local wmclass = type(entry.startupWmClass) == "string" and entry.startupWmClass or ""
-      entry = { id = entry.id, path = entry.path, name = entry.name }
-      addUnique(build.ranks[6], id, entry)
-      addUnique(build.ranks[5], string.lower(wmclass), entry)
-      addUnique(build.ranks[4], normalized(id), entry)
-      addUnique(build.ranks[3], normalized(wmclass), entry)
-      addUnique(build.ranks[2], string.lower(entry.name or ""), entry)
-      addUnique(build.tails, tail(id), entry)
-      if type(entry.path) == "string" then build.paths[entry.path] = entry end
-      for token in pairs(tokens(id .. " " .. wmclass)) do
-        build.tokens[token] = build.tokens[token] or {}
-        build.tokens[token][entry.id] = entry
-      end
-    end
-    if os.clock() - started >= 0.004 then break end
-  end
-  if build.cursor <= #build.entries then
-    noctalia.setUpdateInterval(16)
-    return
-  end
-  -- Keep the previous complete index usable while a replacement is built.
-  ranks, tails, tokenIndex, paths = build.ranks, build.tails, build.tokens, build.paths
-  catalogBuild = nil
-  catalogReady = true
-  appInfo, appMissing = {}, {}
-  drainPendingActions()
-  if publish ~= nil then publish() end
+  noctalia.setUpdateInterval((#pendingActions > 0 or next(requested) ~= nil) and 16 or 3000)
 end
 
 local function acceptCatalog(value)
   if type(value) ~= "table" then return end
-  local ready = value.ready == true
-  if value.revision == catalogRevision and ready == catalogInputReady then return end
+  if value.revision == catalogRevision and (value.ready == true) == catalogReady then return end
+  catalogGeneration = catalogGeneration + 1
   catalogRevision = value.revision
-  catalogInputReady = ready
-  if not ready then
-    catalogBuild = nil
-    catalogReady = false
-    appInfo, appMissing = {}, {}
-    noctalia.setUpdateInterval(3000)
-    if publish ~= nil then publish() end
-    return
+  catalogReady = value.ready == true
+  appInfo, appMissing, requested = {}, {}, {}
+  noctalia.setUpdateInterval(catalogReady and 16 or 3000)
+  if publish ~= nil then publish() end
+end
+
+local function requestIdentities()
+  if resolving or not catalogReady then return end
+  local keys = {}
+  for key in pairs(requested) do
+    keys[#keys + 1] = key
+    requested[key] = nil
+    if #keys >= 256 then break end
   end
-  catalogBuild = {
-    entries = value.entries or {}, cursor = 1, seen = {},
-    ranks = { [2] = {}, [3] = {}, [4] = {}, [5] = {}, [6] = {} },
-    tails = {}, tokens = {}, paths = {},
-  }
-  indexCatalogChunk()
+  if #keys == 0 then noctalia.setUpdateInterval(#pendingActions > 0 and 16 or 3000); return end
+  resolving = true
+  noctalia.setUpdateInterval(3000)
+  local generation = catalogGeneration
+  local accepted = noctalia.runAsync({ "python3", "-B", noctalia.pluginDir() .. "/dbus-client.py",
+    "--resolve", noctalia.json.encode(keys) }, function(result)
+    resolving = false
+    if generation ~= catalogGeneration then
+      noctalia.setUpdateInterval(catalogReady and 16 or 3000)
+      return
+    end
+    result = result or {}
+    local ok, data = pcall(noctalia.json.decode, result.stdout or "")
+    if result.exitCode == 0 and ok and type(data) == "table" then
+      for _, key in ipairs(keys) do
+        local info = data[string.lower(key)]
+        if type(info) == "table" then appInfo[string.lower(key)] = info
+        else appMissing[string.lower(key)] = true end
+      end
+      if publish ~= nil then publish() end
+      noctalia.setUpdateInterval((next(requested) ~= nil or #pendingActions > 0) and 16 or 3000)
+    else
+      for _, key in ipairs(keys) do requested[key] = true end
+    end
+  end)
+  if not accepted then
+    resolving = false
+    for _, key in ipairs(keys) do requested[key] = true end
+  end
 end
 
 local function appDisplayName(appId)
@@ -530,9 +451,11 @@ function update()
   -- Only restart a terminated helper. D-Bus owner changes stay inside Gio's
   -- persistent watcher; ordinary catalog updates never create a process.
   startCatalogClient()
-  if catalogBuild ~= nil then
-    indexCatalogChunk()
-  elseif catalogReady and #pendingActions > 0 then
+  if catalogReady then
+    for _, action in ipairs(pendingActions) do resolve(action.key) end
+  end
+  requestIdentities()
+  if catalogReady and #pendingActions > 0 then
     drainPendingActions()
     publish()
   end
