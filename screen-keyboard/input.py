@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import signal
+import select
+import threading
 import socket
 import stat
 import struct
@@ -62,6 +64,15 @@ def message(value):
     print(json.dumps(value), flush=True)
 
 
+def watch_host():
+    # The runStream reader disappears even when the helper has no output to
+    # write. SIGTERM runs serve's cleanup on the main thread.
+    poller = select.poll()
+    poller.register(sys.stdout.fileno(), select.POLLERR | select.POLLHUP)
+    poller.poll()
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 def serve(path):
     directory = Path(path).parent
     info = directory.stat()
@@ -74,7 +85,10 @@ def serve(path):
     right_pixels = None
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Another Screen Keyboard helper is already running; stop the previous Noctalia instance or its keyboard helper") from exc
         if os.path.lexists(path):
             info = os.lstat(path)
             if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
@@ -167,6 +181,7 @@ def main():
         raise ValueError("Expected serve SOCKET or send SOCKET CODE [MODIFIERS]")
     if sys.argv[1] == "serve" and len(sys.argv) == 3:
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        threading.Thread(target=watch_host, name="keyboard-host-watch", daemon=True).start()
         try:
             serve(sys.argv[2])
         except Exception as exc:
