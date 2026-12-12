@@ -2738,8 +2738,8 @@ TILE.mini = function(size)
   return math.max(0, math.min(TILE.miniMax, math.floor((icon - 2) / 2)))
 end
 
--- Folder tiles show up to four member icons in a 2x2 grid; missing or pending
--- members get fixed placeholders so the preview never changes its footprint.
+-- Folder tiles show the first four available members in a fixed 2x2 grid.
+-- Empty slots and pending icons keep the preview footprint stable.
 local function folderMiniIcon(path, size)
   local entry = path ~= nil and findAppByPath(path) or nil
   local child = nil
@@ -2761,8 +2761,14 @@ end
 
 local function folderIconGrid(row, size)
   local members = {}
-  for position = 1, FOLDER_MEMBERS_SHOWN do
-    members[#members + 1] = folderMiniIcon((row.entries or {})[position], size)
+  for _, path in ipairs(row.entries or {}) do
+    if findAppByPath(path) ~= nil then
+      members[#members + 1] = folderMiniIcon(path, size)
+      if #members == FOLDER_MEMBERS_SHOWN then break end
+    end
+  end
+  while #members < FOLDER_MEMBERS_SHOWN do
+    members[#members + 1] = folderMiniIcon(nil, size)
   end
   return ui.column({ gap = 2, align = "center" }, {
     ui.row({ gap = 2 }, { members[1], members[2] }),

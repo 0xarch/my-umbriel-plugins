@@ -17,7 +17,7 @@ dependencies = ["python3", "g++"]
 [[plugin]]
 id = "io.soloev/better-launchpad"
 name = "Better Launchpad"
-version = "0.6.16"
+version = "0.6.17"
 author = "io.soloev"
 license = "MIT"
 icon = "rocket"
