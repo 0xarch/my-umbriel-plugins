@@ -55,6 +55,12 @@ local APP_CATEGORIES = {
   { id = "system", glyph = "settings", label = "categories.system", tokens = { "System" } },
   { id = "utilities", glyph = "tool", label = "categories.utilities", tokens = { "Utility", "Settings" } },
 }
+APP_CATEGORIES.byToken = {}
+for rank, category in ipairs(APP_CATEGORIES) do
+  for _, token in ipairs(category.tokens) do
+    APP_CATEGORIES.byToken[token] = { rank = rank, id = category.id }
+  end
+end
 
 local EMOJI_CATEGORIES = {
   { id = "people", glyph = "mood-smile", label = "categories.emoji.people" },
@@ -707,12 +713,7 @@ local function reindexOrder()
 end
 
 local function findAppByPath(path)
-  for _, entry in ipairs(apps or {}) do
-    if entry.path == path then
-      return entry
-    end
-  end
-  return nil
+  return editState.appsByPath and editState.appsByPath[path] or nil
 end
 
 -- The built-in launcher stores pins as ids; accept the same spellings here.
@@ -1150,9 +1151,12 @@ end
 
 -- Desktop discovery belongs to the shared headless service.
 local catalogIcons = {}
+local primaryCategory
 local function finishAppScan(list)
   catalogIcons = {}
+  editState.appsByPath = {}
   for _, entry in ipairs(list) do
+    if type(entry.path) == "string" then editState.appsByPath[entry.path] = entry end
     if type(entry.icon) == "string" then catalogIcons[entry.icon] = entry.iconPath end
   end
   apps = list
@@ -1178,19 +1182,21 @@ end
 
 noctalia.state.watch("desktop-entries.state", consumeApplications)
 
-local function primaryCategory(categoriesString)
+primaryCategory = function(categoriesString)
   if type(categoriesString) ~= "string" or categoriesString == "" then
     return nil
   end
   local tokens = splitSemicolon(categoriesString)
-  for _, category in ipairs(APP_CATEGORIES) do
-    for _, token in ipairs(tokens) do
-      if containsToken(category.tokens, token) then
-        return category.id
-      end
+  local bestRank = math.huge
+  local bestId = nil
+  for _, token in ipairs(tokens) do
+    local match = APP_CATEGORIES.byToken[token]
+    if match ~= nil and match.rank < bestRank then
+      bestRank = match.rank
+      bestId = match.id
     end
   end
-  return nil
+  return bestId
 end
 
 local function buildAppCategories()
@@ -1795,6 +1801,11 @@ local function buildFolderResults(row)
 end
 
 local function queryApplications(pattern, typed)
+  if pattern ~= "" and flags.preparedAppResults ~= nil then
+    local list = flags.preparedAppResults
+    flags.preparedAppResults = nil
+    return list
+  end
   local list = {}
   local recent = recentIndex("Applications")
   local countCache = {}
@@ -2330,6 +2341,85 @@ local function providerCategories()
   return {}
 end
 
+editState.searchResultBefore = function(a, b)
+  if a.score ~= b.score then
+    return a.score > b.score
+  end
+  return (a.titleLower or "") < (b.titleLower or "")
+end
+
+editState.beginApplicationSearch = function(pattern)
+  flags.searchBuild = {
+    pattern = lower(pattern),
+    cursor = 1,
+    entries = apps or {},
+    list = {},
+    recent = recentIndex("Applications"),
+    typed = true,
+  }
+  results = {}
+  flags.searching = true
+end
+
+editState.advanceApplicationSearch = function()
+  local build = flags.searchBuild
+  if build == nil then return false end
+  local started = os.clock()
+  local count = 0
+  while build.cursor <= #build.entries and count < 64 do
+    local entry = build.entries[build.cursor]
+    build.cursor = build.cursor + 1
+    count = count + 1
+    local score = scoreApplication(entry, build.pattern)
+    if score ~= nil then
+      local usage = usageCount("Applications", entry.path)
+      if config.sortByUsage then
+        score = score + usageBoost(score, usage, build.typed)
+      end
+      local result = appResult(entry, score)
+      result.recent = build.recent[entry.path] or 0
+      result.usage = usage
+      local index = #build.list + 1
+      for candidate = 1, #build.list do
+        if editState.searchResultBefore(result, build.list[candidate]) then
+          index = candidate
+          break
+        end
+      end
+      if index <= 50 then
+        table.insert(build.list, index, result)
+        if #build.list > 50 then build.list[51] = nil end
+      end
+    end
+    if (os.clock() - started) * 1000 >= 5 then break end
+  end
+  if build.cursor <= #build.entries then
+    panel.setNeedsFrameTick(true)
+    return false
+  end
+  flags.preparedAppResults = build.list
+  flags.searchBuild = nil
+  flags.searching = false
+  results = buildResults()
+  if #results == 0 then
+    selected = 1
+  elseif selected < 1 then
+    selected = 1
+  elseif selected > #results then
+    selected = #results
+  end
+  if flags.pendingSubmit then
+    flags.pendingSubmit = false
+    flags.render = true
+    panel.setNeedsFrameTick(true)
+    activate(selected)
+    if not isOpen then return true end
+  end
+  flags.render = true
+  panel.setNeedsFrameTick(true)
+  return true
+end
+
 refresh = function(preserveShown)
   local newProvider, base = routeQuery()
   local providerChanged = newProvider ~= providerId
@@ -2355,7 +2445,6 @@ refresh = function(preserveShown)
     end
   end
 
-  results = buildResults()
   if #results == 0 then
     selected = 1
   elseif selected < 1 then
@@ -2367,6 +2456,23 @@ refresh = function(preserveShown)
   -- rows. Query/provider changes still start with a small first-frame chunk.
   resultsShown = preserveShown and math.max(RESULTS_PER_FRAME, resultsShown) or RESULTS_PER_FRAME
   flags.more = false
+  flags.preparedAppResults = nil
+  if providerId == "Applications" and providerQuery ~= "" and #(apps or {}) > 64 then
+    editState.beginApplicationSearch(providerQuery)
+    panel.setNeedsFrameTick(true)
+    return false
+  end
+  flags.searchBuild = nil
+  flags.searching = false
+  results = buildResults()
+  if #results == 0 then
+    selected = 1
+  elseif selected < 1 then
+    selected = 1
+  elseif selected > #results then
+    selected = #results
+  end
+  return true
 end
 
 -- ── rendering ───────────────────────────────────────────────────────────────
@@ -3780,7 +3886,11 @@ renderNormal = function()
   end
 
   local body = nil
-  if #results == 0 then
+  if flags.searching then
+    body = ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
+      ui.label({ text = T("search.loading", "Searching…"), fontSize = 13, color = "on_surface_variant" }),
+    })
+  elseif #results == 0 then
     body = emptyState()
   else
     body = ui.scroll({
@@ -3810,8 +3920,7 @@ function setQuery(value)
   keyboardFocus = true
   scrollRev = scrollRev + 1
   focusInput()
-  refresh()
-  render()
+  if refresh() then render() else flags.render = true; panel.setNeedsFrameTick(true) end
 end
 
 function setCategory(id)
@@ -3821,8 +3930,7 @@ function setCategory(id)
   keyboardFocus = true
   scrollRev = scrollRev + 1
   focusInput()
-  refresh()
-  render()
+  if refresh() then render() else flags.render = true; panel.setNeedsFrameTick(true) end
 end
 
 function clearQuery()
@@ -3857,8 +3965,7 @@ function onQueryChanged(value)
   hoverIndex = nil
   keyboardFocus = true
   scrollRev = scrollRev + 1
-  refresh()
-  render()
+  if refresh() then render() else flags.render = true; panel.setNeedsFrameTick(true) end
 end
 
 local function copyText(text)
@@ -4046,6 +4153,8 @@ function onSubmit(value)
     -- Submit may carry newer text than the last change callback. Apply the
     -- same first-result reset before choosing an activation target.
     onQueryChanged(value)
+    flags.pendingSubmit = flags.searchBuild ~= nil
+    if flags.pendingSubmit then return end
   end
   activate(selected)
 end
@@ -4180,6 +4289,9 @@ function onFrameTick(deltaMs)
       end
       needsRender = true
     end
+    if not needsRender and flags.searchBuild ~= nil then
+      editState.advanceApplicationSearch()
+    end
     local drained = false
     if not needsRender and #iconQueue > 0 then
       -- A frame either builds the tree or resolves icons: chunk and refresh
@@ -4249,7 +4361,7 @@ function onFrameTick(deltaMs)
       return
     end
   end
-  if #iconQueue == 0 and not flags.more and not flags.icons and not flags.render
+  if #iconQueue == 0 and flags.searchBuild == nil and not flags.more and not flags.icons and not flags.render
       and not anim.active() then
     panel.setNeedsFrameTick(false)
   end
@@ -4257,11 +4369,21 @@ end
 
 function onOpen(context)
   isOpen = true
+  flags.searchBuild = nil
+  flags.preparedAppResults = nil
+  flags.searching = false
+  flags.pendingSubmit = false
+  flags.render = false
+  flags.more = false
   config = loadConfig()
   loadUsage()
   loadIconCache()
   loadOrder()
   consumeApplications(noctalia.state.get("desktop-entries.state"))
+  -- Catalog changes set this flag for an already-open panel. onOpen performs
+  -- the refresh below itself, so carrying it into the first frame repeats the
+  -- full refresh immediately after the initial tree.
+  flags.apps = false
   syncOrder()
   resolvePinned()
   mode = "normal"
@@ -4293,6 +4415,12 @@ end
 
 function onClose()
   isOpen = false
+  flags.searchBuild = nil
+  flags.preparedAppResults = nil
+  flags.searching = false
+  flags.pendingSubmit = false
+  flags.render = false
+  flags.more = false
   hoverIndex = nil
   keyboardFocus = true
   mode = "normal"
